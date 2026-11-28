@@ -1,0 +1,83 @@
+'use strict';
+(function () {
+  // Preserve the user's open/closed metadata groups across POST redirects and refreshes.
+  // Scope state to the workspace and current browser tab; changing record counts
+  // must not reset the user's choice. Storage failure simply leaves defaults.
+  const finishMetadata = document.querySelector('[data-hm-finish-workspace]');
+  if (finishMetadata) {
+    const key = 'hm:finish-accordion:v1:' + finishMetadata.dataset.hmFinishWorkspace;
+    let saved = {};
+    try {
+      const value = JSON.parse(sessionStorage.getItem(key) || '{}');
+      if (value && typeof value === 'object' && !Array.isArray(value)) saved = value;
+    } catch (_) { /* A disabled or invalid session store must not break the page. */ }
+    finishMetadata.querySelectorAll('details[data-hm-finish-accordion]').forEach(function (group) {
+      const name = group.dataset.hmFinishAccordion;
+      if (typeof saved[name] === 'boolean') group.open = saved[name];
+      group.addEventListener('toggle', function () {
+        saved[name] = group.open;
+        try { sessionStorage.setItem(key, JSON.stringify(saved)); }
+        catch (_) { /* The form continues working if storage is unavailable. */ }
+      });
+    });
+  }
+
+  const picker = document.getElementById('hm-workspace-pick');
+  const dates = document.getElementById('hm-dates');
+  if (picker && dates) {
+    const start = dates.querySelector('[name="start"]');
+    const end = dates.querySelector('[name="end"]');
+    const workspaceLink = document.getElementById('hm-open-workspace');
+    const updateLink = function () {
+      if (!workspaceLink) return;
+      workspaceLink.hidden = !picker.value;
+      if (picker.value) workspaceLink.href = '/workflow/collect?workspace=' + encodeURIComponent(picker.value);
+    };
+    picker.addEventListener('change', function () {
+      const option = picker.selectedOptions[0];
+      if (option && option.dataset.start && start && end) {
+        start.value = option.dataset.start;
+        end.value = option.dataset.end;
+      }
+      updateLink();
+    });
+    const checkDates = function () {
+      const option = picker.selectedOptions[0];
+      if (option && picker.value && start && end &&
+          (start.value !== option.dataset.start || end.value !== option.dataset.end)) {
+        picker.value = ''; // Edited dates create/select a new weekly workspace.
+        updateLink();
+      }
+    };
+    if (start) start.addEventListener('change',checkDates);
+    if (end) end.addEventListener('change',checkDates);
+    updateLink();
+  }
+  const status = document.getElementById('hm-batch-status');
+  if (!status) return;
+  let lastState = status.dataset.initial || 'idle';
+  const update = function (job) {
+    if (!job || !job.state) return;
+    lastState = job.state;
+    if (job.state === 'idle') { status.textContent = 'Ready to run.'; return; }
+    const complete = (job.completed || []).length;
+    const failed = (job.errors || []).length;
+    const current = job.current ? ' · Running ' + job.current : '';
+    status.textContent = job.state === 'running'
+      ? 'Running scrapers: ' + (complete + failed) + ' / ' + job.total + current
+      : 'Scraper run finished: ' + complete + ' succeeded, ' + failed + ' failed.' +
+        (job.quality ? ' ' + job.quality.possible_duplicate_pairs + ' possible duplicate pairs found.' : '');
+    const failures = document.getElementById('hm-batch-errors');
+    if (failures && failed) failures.textContent = job.errors.map(x => x.plugin + ': ' + x.error).join(' | ');
+    if (job.state !== 'running' && status.dataset.initial === 'running') {
+      status.dataset.initial = job.state;
+      const refresh = document.getElementById('hm-after-scrape');
+      if (refresh) refresh.hidden = false;
+    }
+  };
+  const poll = function () {
+    fetch('/workflow/run-status', {cache: 'no-store'}).then(r => r.ok ? r.json() : null)
+      .then(update).catch(() => {});
+  };
+  poll(); setInterval(poll, 2500);
+}());
