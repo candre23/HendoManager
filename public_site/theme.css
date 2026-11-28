@@ -1,0 +1,43 @@
+/* Public website palette. Copy to instance/site_theme/theme.css to customize. */
+:root {
+  --brand: #002d68;
+  --brand2: #0d2b56;
+  --teal: #008466;
+  --surface: #fff;
+  --lav: #f6f2fb;
+  --text: #172338;
+  --muted: #647084;
+  --line: #dbe2ee;
+  --shadow: 0 2px 10px rgba(17,40,68,.05);
+  --gold: #f7b931;
+  --focus-ring: #52b3de;
+  --hero-gradient-start: #102c50;
+  --hero-gradient-end: #1a4273;
+  --hero-accent: #c2e4e1;
+  --hero-muted: #d5e5f5;
+  --field-label: #405168;
+  --field-border: #bdcad9;
+  --hover-surface: #edf5f7;
+  --card-border-base: #e2dbea;
+  --art-background: #ebeff3;
+  --event-title: #16263a;
+  --artist-text: #424e5c;
+  --genre-text: #5b5f76;
+  --time-text: #3e4857;
+  --notes-text: #5b6270;
+  --badge-bg: #eef0f5;
+  --badge-text: #46546b;
+  --empty-border: #b6c6d9;
+  --body-bg-base: #f5f7fb;
+  --body-bg-alt: #f4f6fa;
+  --header-subtitle: #ffdc85;
+  --card-border: #dde5f0;
+  --footer-text: #353b4a;
+  --announcement-bg: #fff8e7;
+  --announcement-border: #e6be65;
+  --filter-border: #cbd7e5;
+  --panel-shadow-color: rgba(16,45,80,.17);
+  --date-shadow-color: rgba(20,40,70,.11);
+  --on-brand: #fff;
+  --canvas: var(--brand);
+}

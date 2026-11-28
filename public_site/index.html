@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="<!-- SITE_DESCRIPTION -->">
+  <!-- SITE_METADATA -->
+  <title><!-- SITE_TITLE --></title>
+  <link rel="icon" href="favicon.png" type="image/png">
+  <link rel="stylesheet" href="site.css">
+  <script src="site-settings.js" defer></script>
+  <script src="events-data.js" defer></script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <!-- SITE_HEADER -->
+  <main class="wrap">
+    <section id="announcement" class="announcement" aria-label="Special announcement" hidden></section>
+    <p id="week-label" class="week-label" role="status">Loading this week’s shows…</p>
+    <details class="filter-details" id="filter-details">
+      <summary class="filter-toggle"><span>Search and filters</span><span class="filter-chevron" aria-hidden="true"></span></summary>
+      <section class="toolbar" aria-label="Find shows">
+      <label class="control search"><span>Search shows</span><input id="search" type="search" placeholder="Artist, venue, or event" autocomplete="off"></label>
+      <div class="control place-control">
+        <span>Locations</span>
+        <button id="location-button" class="field-button" type="button" aria-expanded="false" aria-controls="locations-panel">All locations</button>
+        <div id="locations-panel" class="location-panel" hidden>
+          <div class="location-actions"><button id="location-all" type="button">Select all</button><button id="location-none" type="button">Clear</button></div>
+          <div id="locations-list" class="location-list"></div>
+          <button id="location-done" class="done" type="button">Done</button>
+        </div>
+      </div>
+      <label class="control"><span>Genre</span><select id="genre"><option value="">All genres</option></select></label>
+      <label class="control"><span>Sort by</span><select id="sort"><option value="date">Date and time</option><option value="venue">Venue</option><option value="artist">Artist / event</option></select></label>
+      </section>
+    </details>
+    <div class="summary-line"><p id="summary" role="status" aria-live="polite"></p><label class="past-toggle"><input type="checkbox" id="show-past"> Show past dates</label></div>
+    <div id="events" aria-live="off"></div>
+    <p id="empty" class="empty" hidden>No shows match these filters. Try a different location, genre, or search.</p>
+  </main>
+  <!-- SITE_FOOTER -->
+</body>
+</html>
