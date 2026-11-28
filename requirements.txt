@@ -1,0 +1,4 @@
+# Core HTTP server and database use the Python standard library.
+paramiko>=3.4,<5
+cryptography>=42,<48
+tzdata>=2025.2
