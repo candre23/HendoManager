@@ -1,4 +1,8 @@
-"""SQLite storage, backups and source archive utilities."""
+"""The single authorized SQLite access layer for the Manager core.
+
+Phase 1 stores *versions* of legacy sources and parsed staging rows.
+Canonical identities will be added by later managed migrations.
+"""
 from __future__ import annotations
 
 import contextlib
@@ -131,3 +135,9 @@ def backup_database(db: sqlite3.Connection, path: Path) -> None:
         db.backup(target)
         if target.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
             raise RuntimeError('Database backup integrity check failed')
+    if path.parent.name == 'backups' and path.parent.parent.name == 'instance' and path.name.startswith('hendomusic_'):
+        try:
+            from . import backup_retention
+            backup_retention.cleanup(path.parent.parent.parent, local_pairs=False)
+        except (OSError, ValueError) as error:
+            print('Backup retention warning:', error)

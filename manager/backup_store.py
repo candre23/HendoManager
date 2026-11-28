@@ -143,8 +143,15 @@ def create(root, progress=None):
         finally:
             temporary_data.unlink(missing_ok=True)
             temporary_images.unlink(missing_ok=True)
-    return dict(id=identity, data=data.name, images=images.name, data_bytes=data.stat().st_size,
-                images_bytes=images.stat().st_size, file_count=len(data_sources)+len(image_sources))
+    result = dict(id=identity, data=data.name, images=images.name,
+                  data_bytes=data.stat().st_size, images_bytes=images.stat().st_size,
+                  file_count=len(data_sources)+len(image_sources))
+    try:
+        from . import backup_retention
+        backup_retention.cleanup(root, snapshots=False, protect_ids={identity})
+    except (OSError, ValueError) as error:
+        print('Backup retention warning:', error)
+    return result
 
 
 def pairs(root):

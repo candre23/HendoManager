@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 import json
 from urllib.parse import urlencode
-from . import backup_store, backup_cloud
+from . import backup_store, backup_cloud, backup_retention
 
 
 def e(value):
@@ -14,8 +14,9 @@ def hidden(csrf):
     return '<input type="hidden" name="csrf" value="' + e(csrf) + '">'
 
 
-def page(root, csrf, message=''):
+def page(root, csrf, message='', retention_preview=False):
     cfg = backup_cloud.config(root)
+    retention = backup_retention.plan(root)
     local = backup_store.pairs(root)
     pending = backup_store.pending(root)
     last_restore = root/'instance/reports/last-restore.json'
@@ -24,6 +25,26 @@ def page(root, csrf, message=''):
     except (OSError, ValueError):
         last = None
     h = hidden(csrf)
+    policy = retention['settings']
+    free_mib = retention['total_bytes'] / 1048576
+    preview_names = (['SQLite: ' + name for name in retention['snapshot_files']] +
+                     ['Complete pair: ' + name for name in retention['pair_ids']])
+    preview_block = ('<ul>' + ''.join('<li><code>' + e(name) + '</code></li>' for name in preview_names[:100]) +
+                     ('<li>Additional eligible files omitted from preview</li>' if len(preview_names) > 100 else '') + '</ul>') if preview_names else '<p>No backups currently qualify for removal.</p>'
+    retention_box = ('''
+    <section class="hm-subtask"><h2>Automatic backup housekeeping</h2>
+    <p>SQLite snapshots are cleaned after new snapshots are created. Local complete ZIP pairs are cleaned after successful backup creation. Cloud retention is configured separately below.</p>
+    <form method="post" action="/backups/retention">''' + h +
+    '<label>Snapshot age (days) <input type="number" name="snapshot_days" min="1" max="3650" required value="' + e(policy['snapshot_days']) + '" style="width:100px"></label> ' +
+    '<label>Always keep latest snapshots <input type="number" name="snapshot_minimum" min="1" max="1000" required value="' + e(policy['snapshot_minimum']) + '" style="width:100px"></label> ' +
+    '<label>Local complete pairs to keep <input type="number" name="local_pairs" min="1" max="100" required value="' + e(policy['local_pairs']) + '" style="width:100px"></label> ' +
+    '<button type="submit">Save retention settings</button></form>' +
+    '<p class="hint">Currently eligible: ' + str(retention['snapshot_count']) + ' SQLite snapshot(s), ' +
+    str(retention['pair_count']) + ' complete pair(s), approximately ' + f'{free_mib:,.1f}' + ' MiB. Pending restores are protected.</p>' +
+    '<a href="/backups?retention_preview=1">Preview files eligible for cleanup</a>' +
+    (preview_block if retention_preview else '') +
+    '<form method="post" action="/backups/cleanup" style="margin-top:12px">' + h +
+    '<button type="submit" class="secondary">Clean up eligible backups now</button></form></section>')
     selected = ''.join('<option value="' + e(p['id']) + '">' + e(p['id']) + ' (' +
                        f"{(p['data_bytes']+p['images_bytes'])/1048576:,.1f} MiB" + ')</option>' for p in local)
     pending_box = (f'<div class="hm-status-note hm-warning"><strong>Restore staged: {e(pending["backup_id"])}</strong>'
@@ -34,7 +55,7 @@ def page(root, csrf, message=''):
     <h1>Backups &amp; restore</h1><p class="hint">A full backup consists of a compressed database/settings ZIP and a store-only image ZIP. Both are required to restore.</p>'''
     + ('<p class="hm-status-note">Last restore: '+e(last['restored'])+'; emergency backup: '+e(last['emergency_backup'])+'</p>' if isinstance(last,dict) and 'restored' in last and 'emergency_backup' in last else '') + ('<p class="hm-status-note">' + e(message) + '</p>' if message else '') + pending_box +
     '''<section class="hm-subtask"><h2>Local backups</h2>
-    <p>Save a consistent database snapshot, editable site files and all managed images. Existing backup pairs are not deleted.</p>
+    <p>Save a consistent database snapshot, editable site files and all managed images. Older local pairs are removed according to the configured retention policy.</p>
     <form method="post" action="/backups/create">''' + h + '''<button type="submit">Create complete backup</button></form>
     <div id="hm-backup-progress" class="hm-subtask" role="status" aria-live="polite" hidden>
     <strong id="hm-backup-status"></strong><progress id="hm-backup-bar" style="width:100%;height:18px"></progress>
@@ -50,6 +71,7 @@ def page(root, csrf, message=''):
     '<label>Backup pair <select name="backup_id" required>' + selected + '</select></label> ' +
     '<label><input type="checkbox" name="confirm" value="yes" required> I understand this replaces current site data on restart</label> ' +
     '<button type="submit"' + (' disabled' if not local or pending else '') + '>Stage local restore</button></form></section>' +
+    retention_box +
     '''<section class="hm-subtask"><h2>Cloud backup (SFTP)</h2>
     <p>Uses the existing authenticated SFTP connection. Backups are stored in a sibling directory outside the configured website document root. The host must not serve this directory publicly.</p>
     <p class="hm-status-note hm-warning">These ZIPs contain site and catalog data without archive encryption. Verify the remote directory is private before using cloud backup. A random folder name alone does not provide access control.</p>

@@ -1,4 +1,8 @@
-"""Local Manager web interface with session CSRF protection."""
+"""Temporary Phase 2 review WebUI. Localhost-only, session CSRF protection.
+
+A `same` decision records an identity hypothesis only; it does not combine or
+update canonical artist/venue rows. This is NOT the network-facing Manager API.
+"""
 from __future__ import annotations
 
 import html
@@ -14,7 +18,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit, quote
 
 from . import storage, navigation, quality_audit, configuration
 from .canonical import mark_suggestion, phase2_status
-from . import event_pages, event_extension, import_inspection_pages, import_audit_pages, event_reconciliation_pages, event_reconciliation, performer_review_pages, event_performer_workflow, catalog_metadata_pages, catalog_metadata, matching_pages, media_assets, artist_matching, legacy_lineup_retirement, artist_review_workflow, performer_triage, publish_pages, static_publisher, site_settings, agent_pages, agent_api, agent_artwork, workflow_pages, workflow_jobs, existing_artist_triage, record_recovery, sftp_publish, sftp_pages, sftp_jobs, backup_store, backup_cloud, backup_pages, backup_jobs
+from . import event_pages, event_extension, phase2b_pages, phase2c_pages, phase2e_pages, phase2e_reconcile, phase2f_pages, phase2f_workflow, phase2g_pages, phase2g_metadata, phase2h_pages, phase2h_assets, phase2h_matching, phase2i_legacy, phase2j_workflow, phase2l_triage, publish_pages, static_publisher, site_settings, agent_pages, agent_api, agent_artwork, workflow_pages, workflow_jobs, existing_artist_triage, phase5m_recovery, sftp_publish, sftp_pages, sftp_jobs, backup_store, backup_cloud, backup_pages, backup_jobs, backup_retention
 from .plugin_runner import run_plugin, write_run_report
 import datetime as dt
 from pathlib import Path
@@ -157,7 +161,7 @@ def render_page(db: sqlite3.Connection, csrf: str, args: dict) -> str:
                 else:
                     found=db.execute('SELECT image_filename FROM venues WHERE id=?',(left_id if side==0 else right_id,)).fetchone()
                 if found and found[0]:
-                    from .matching_pages import image_preview
+                    from .phase2h_pages import image_preview
                     picture=image_preview(found[0],name)
             output.append(f'<div class="item">'+picture+f'<strong>{escape(name)}</strong>')
             if safe_link(url):
@@ -168,7 +172,7 @@ def render_page(db: sqlite3.Connection, csrf: str, args: dict) -> str:
                 chosen_id=left_id if side==0 else right_id
                 legacy=db.execute('SELECT legacy_row_id FROM artists WHERE id=?',(chosen_id,)).fetchone()
                 if legacy and legacy[0] is not None:
-                    blocker=legacy_lineup_retirement.discard_blocker(db,chosen_id)
+                    blocker=phase2i_legacy.discard_blocker(db,chosen_id)
                     if blocker:
                         output.append('<p class="hint">'+escape(blocker)+'</p>')
                     else:
@@ -213,7 +217,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
         raise FileNotFoundError(f'Database not found: {path}')
     with storage.open_database(path) as db:
         if db.execute('PRAGMA user_version').fetchone()[0] not in (3,4,5,6,7,8,9,10,11,12,13):
-            raise RuntimeError('Run upgrade-events before starting the review WebUI.')
+            raise RuntimeError('Run event-patch setup (schema 3) before starting the review WebUI.')
     csrf=secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -286,7 +290,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                 if p.path.startswith('/media/thumbnail/'):
                     # Never expose arbitrary server files or directories.
                     name=unquote(p.path[len('/media/thumbnail/'):])
-                    try:asset=media_assets.asset_path(root,name)
+                    try:asset=phase2h_assets.asset_path(root,name)
                     except ValueError:return self.send_error(404)
                     if asset is None:return self.send_error(404)
                     content_type=mimetypes.guess_type(asset.name)[0] or 'application/octet-stream'
@@ -333,7 +337,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                     self._headers(303,'text/plain; charset=utf-8',redirect='/workflow/collect')
                     return
                 with storage.open_database(path) as db:
-                    if p.path=='/backups':output=backup_pages.page(root,csrf)
+                    if p.path=='/backups':output=backup_pages.page(root,csrf,retention_preview=('retention_preview' in parse_qs(p.query)))
                     elif p.path=='/workflow/collect':output=workflow_pages.collect(db,root,csrf,parse_qs(p.query))
                     elif p.path=='/workflow/review':output=workflow_pages.match_and_approve(db,root,csrf,parse_qs(p.query))
                     elif p.path=='/workflow/finish':output=workflow_pages.finish(db,root,csrf,parse_qs(p.query))
@@ -365,9 +369,9 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                         output+='<h1>Retired / discarded legacy listings</h1><p><a href="/identity">Back to artist identity review</a></p>'
                         output+='<p>These records are retained for historical reference and excluded from new artist matching.</p>'
                         output+='<form method="get" action="/identity/retired" class="toolbar"><label>Search <input type="search" name="q" value="'+escape(search)+'"></label><button type="submit">Filter</button></form><p class="hint">Showing up to 500 records. Search by name to find more.</p>'
-                        for aid,name,website,legacy,uses in legacy_lineup_retirement.retired_list(db,search=search):
+                        for aid,name,website,legacy,uses in phase2i_legacy.retired_list(db,search=search):
                             action=db.execute('SELECT reason FROM legacy_artist_catalog_actions WHERE artist_id=? ORDER BY id DESC LIMIT 1',(aid,)).fetchone()
-                            label='Discarded old lineup' if action and action[0]==legacy_lineup_retirement.DISCARD_REASON else 'Retired legacy lineup'
+                            label='Discarded old lineup' if action and action[0]==phase2i_legacy.DISCARD_REASON else 'Retired legacy lineup'
                             output+='<section class="match"><b>'+escape(name)+'</b> · '+label+' · '+str(uses)+' existing event-act references'
                             output+='<form method="post" action="/identity/restore"><input type="hidden" name="csrf" value="'+escape(csrf)+'">'
                             output+='<input type="hidden" name="artist" value="'+escape(aid)+'"><button type="submit">Restore to matching</button></form></section>'
@@ -375,29 +379,29 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                     elif p.path=='/events':output=event_pages.event_list(db)
                     elif p.path=='/review/return-artist':
                         query=parse_qs(p.query)
-                        output=record_recovery.artist_confirmation_page(db,csrf,int(query.get('workspace',['0'])[0]),query.get('artist',[''])[0])
+                        output=phase5m_recovery.artist_confirmation_page(db,csrf,int(query.get('workspace',['0'])[0]),query.get('artist',[''])[0])
                     elif p.path=='/review/return':
                         query=parse_qs(p.query)
-                        output=record_recovery.confirmation_page(db,csrf,int(query.get('workspace',['0'])[0]),query.get('event',[''])[0])
-                    elif p.path=='/imports':output=import_inspection_pages.workspaces(db)
-                    elif p.path=='/review-events':output=import_inspection_pages.imported_events(db,parse_qs(p.query))
-                    elif p.path=='/review-events/duplicates':output=import_inspection_pages.duplicate_page(db,csrf,parse_qs(p.query))
-                    elif p.path=='/review-events/issues':output=import_inspection_pages.issues_page(db)
-                    elif p.path=='/diagnostics':output=import_audit_pages.audit_page(root,parse_qs(p.query))
-                    elif p.path=='/plugins':output=import_audit_pages.plugins_page(root,csrf,parse_qs(p.query))
-                    elif p.path=='/quality':output=import_audit_pages.quality_page(root,parse_qs(p.query))
+                        output=phase5m_recovery.confirmation_page(db,csrf,int(query.get('workspace',['0'])[0]),query.get('event',[''])[0])
+                    elif p.path=='/imports':output=phase2b_pages.workspaces(db)
+                    elif p.path=='/review-events':output=phase2b_pages.imported_events(db,parse_qs(p.query))
+                    elif p.path=='/review-events/duplicates':output=phase2b_pages.duplicate_page(db,csrf,parse_qs(p.query))
+                    elif p.path=='/review-events/issues':output=phase2b_pages.issues_page(db)
+                    elif p.path=='/diagnostics':output=phase2c_pages.audit_page(root,parse_qs(p.query))
+                    elif p.path=='/plugins':output=phase2c_pages.plugins_page(root,csrf,parse_qs(p.query))
+                    elif p.path=='/quality':output=phase2c_pages.quality_page(root,parse_qs(p.query))
                     elif p.path=='/publish':output=publish_pages.page(db,root,csrf,parse_qs(p.query))
                     elif p.path=='/agent/proposals':output=agent_pages.page(db,csrf,{**parse_qs(p.query),'_root':root})
-                    elif p.path=='/metadata':output=(matching_pages.page(db,csrf,parse_qs(p.query),(root/'instance/reports/legacy-identity-finalized.json').is_file()) if db.execute('PRAGMA user_version').fetchone()[0]>=8 else catalog_metadata_pages.workspace_page(db,csrf,parse_qs(p.query)))
-                    elif p.path=='/metadata/matches':output=matching_pages.matches_page(db,csrf,parse_qs(p.query))
-                    elif p.path=='/metadata/url-groups':output=catalog_metadata_pages.groups_page(db,csrf,parse_qs(p.query),configuration.load(root))
-                    elif p.path=='/metadata/history':output=(matching_pages.history_page(db,csrf,parse_qs(p.query)) if db.execute('PRAGMA user_version').fetchone()[0]>=8 else catalog_metadata_pages.history_page(db,csrf,parse_qs(p.query)))
-                    elif p.path=='/review/queue':output=event_reconciliation_pages.queue_page(db,csrf,parse_qs(p.query))
-                    elif p.path=='/review/duplicates':output=event_reconciliation_pages.duplicate_page(db,csrf,parse_qs(p.query))
-                    elif p.path=='/review/venue':output=event_reconciliation_pages.venue_page(db,csrf,parse_qs(p.query))
-                    elif p.path=='/review/artist':output=performer_review_pages.artist_page(db,csrf,parse_qs(p.query))
-                    elif p.path=='/review/venues':output=event_reconciliation_pages.venues_page(db,parse_qs(p.query))
-                    elif p.path=='/review/history':output=event_reconciliation_pages.history_page(db,csrf,parse_qs(p.query))
+                    elif p.path=='/metadata':output=(phase2h_pages.page(db,csrf,parse_qs(p.query),(root/'instance/reports/legacy-identity-finalized.json').is_file()) if db.execute('PRAGMA user_version').fetchone()[0]>=8 else phase2g_pages.workspace_page(db,csrf,parse_qs(p.query)))
+                    elif p.path=='/metadata/matches':output=phase2h_pages.matches_page(db,csrf,parse_qs(p.query))
+                    elif p.path=='/metadata/url-groups':output=phase2g_pages.groups_page(db,csrf,parse_qs(p.query),configuration.load(root))
+                    elif p.path=='/metadata/history':output=(phase2h_pages.history_page(db,csrf,parse_qs(p.query)) if db.execute('PRAGMA user_version').fetchone()[0]>=8 else phase2g_pages.history_page(db,csrf,parse_qs(p.query)))
+                    elif p.path=='/review/queue':output=phase2e_pages.queue_page(db,csrf,parse_qs(p.query))
+                    elif p.path=='/review/duplicates':output=phase2e_pages.duplicate_page(db,csrf,parse_qs(p.query))
+                    elif p.path=='/review/venue':output=phase2e_pages.venue_page(db,csrf,parse_qs(p.query))
+                    elif p.path=='/review/artist':output=phase2f_pages.artist_page(db,csrf,parse_qs(p.query))
+                    elif p.path=='/review/venues':output=phase2e_pages.venues_page(db,parse_qs(p.query))
+                    elif p.path=='/review/history':output=phase2e_pages.history_page(db,csrf,parse_qs(p.query))
                     elif p.path=='/events/new':output=event_pages.edit_form(db,csrf)
                     elif p.path=='/events/edit':
                         event_id=parse_qs(p.query).get('id',[''])[0]
@@ -422,7 +426,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
         def do_POST(self):
             if not self._allowed_host():return self.send_error(403,'Invalid host')
             endpoint=urlsplit(self.path).path
-            if endpoint not in ('/workflow/rescan-duplicates','/workflow/run-all','/publish/build','/publish/settings','/publish/sftp/settings','/publish/sftp/fingerprint','/publish/sftp/test','/publish/sftp/upload','/publish/sftp/start','/backups/create','/backups/stage','/backups/cancel','/backups/settings','/backups/cloud-upload','/backups/cloud-list','/backups/cloud-download','/identity/retire','/identity/restore','/identity/discard','/decision','/events/save','/event-match/decision','/plugins/run','/review/event','/review/merge','/review/undo-merge','/review/undo-event','/review/venue-confirm','/review/undo-venue','/review/bulk','/review/artist-confirm','/review/venue-create','/review/time-fix','/review/undo-artist','/review/undo-time','/review/undo-venue-create','/metadata/catalog','/metadata/event','/metadata/create-artist','/metadata/create-venue','/metadata/skip','/metadata/unskip','/metadata/group-urls','/metadata/undo-edit','/metadata/undo-creation','/metadata/undo-groups','/metadata/match-artist','/metadata/reject-artist','/metadata/restore-rejected','/metadata/undo-match','/metadata/defer-new','/metadata/undo-defer','/metadata/return-to-matching','/metadata/split-act','/metadata/undo-split','/metadata/no-info','/metadata/not-performer','/metadata/undo-not-performer','/metadata/classify-event','/metadata/restore-existing-artist','/metadata/queue-existing-artist','/metadata/cancel-existing-artist-research','/agent/proposals/decision','/agent/proposals/edit','/review/return-event','/review/undo-return','/review/return-artist'):return self.send_error(404)
+            if endpoint not in ('/workflow/rescan-duplicates','/workflow/run-all','/publish/build','/publish/settings','/publish/sftp/settings','/publish/sftp/fingerprint','/publish/sftp/test','/publish/sftp/upload','/publish/sftp/start','/backups/create','/backups/retention','/backups/cleanup','/backups/stage','/backups/cancel','/backups/settings','/backups/cloud-upload','/backups/cloud-list','/backups/cloud-download','/identity/retire','/identity/restore','/identity/discard','/decision','/events/save','/event-match/decision','/plugins/run','/review/event','/review/merge','/review/undo-merge','/review/undo-event','/review/venue-confirm','/review/undo-venue','/review/bulk','/review/artist-confirm','/review/venue-create','/review/time-fix','/review/undo-artist','/review/undo-time','/review/undo-venue-create','/metadata/catalog','/metadata/event','/metadata/create-artist','/metadata/create-venue','/metadata/skip','/metadata/unskip','/metadata/group-urls','/metadata/undo-edit','/metadata/undo-creation','/metadata/undo-groups','/metadata/match-artist','/metadata/reject-artist','/metadata/restore-rejected','/metadata/undo-match','/metadata/defer-new','/metadata/undo-defer','/metadata/return-to-matching','/metadata/split-act','/metadata/undo-split','/metadata/no-info','/metadata/not-performer','/metadata/undo-not-performer','/metadata/classify-event','/metadata/restore-existing-artist','/metadata/queue-existing-artist','/metadata/cancel-existing-artist-research','/agent/proposals/decision','/agent/proposals/edit','/review/return-event','/review/undo-return','/review/return-artist'):return self.send_error(404)
             # Browser Origin headers can be omitted or reported as 'null' by
             # privacy/security software, even for a valid localhost form.
             # Do not use an exact Origin-string comparison as an authorization
@@ -446,6 +450,12 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                         backup_jobs.start(root,'create')
                     elif action=='settings':
                         backup_cloud.save(root,field('folder'),field('retention'),field('parent'))
+                    elif action=='retention':
+                        backup_retention.save(root,field('snapshot_days'),field('snapshot_minimum'),field('local_pairs'))
+                    elif action=='cleanup':
+                        if backup_jobs.snapshot(root).get('state') == 'running':
+                            raise ValueError('Finish the active backup operation before cleaning backups')
+                        backup_retention.cleanup(root)
                     elif action=='stage':
                         if field('confirm')!='yes':raise ValueError('Confirm that restoring will replace current data')
                         backup_store.stage_restore(root,field('backup_id'))
@@ -466,7 +476,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                     # Workspace selector and dates must agree when reusing one.
                     if workspace_val:
                         with storage.open_database(path) as db:
-                            w=event_reconciliation.workspace(db,int(workspace_val))
+                            w=phase2e_reconcile.workspace(db,int(workspace_val))
                             zone=db.execute('SELECT timezone FROM workspaces WHERE id=?',(w['id'],)).fetchone()[0]
                         if zone!=configuration.load(root)['timezone']:raise ValueError('Selected workspace has a different timezone from the Manager configuration')
                         if (start_date,end_date)!=(w['start_date'],w['end_date']):
@@ -501,8 +511,8 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                                 raise ValueError('Select an image or adjust the crop before saving')
                             payload=json.loads(json.dumps(original['payload']))
                             agent_api._validate_payload(db,original['type'],original['workspace_id'],payload)
-                            uploaded=media_assets.store_cropped_jpeg(root,get('image_data'),'artist')
-                            media_assets.register_upload(db,uploaded)
+                            uploaded=phase2h_assets.store_cropped_jpeg(root,get('image_data'),'artist')
+                            phase2h_assets.register_upload(db,uploaded)
                             if original['type']=='artist_create':
                                 payload['image_filename']=uploaded['filename']
                             else:
@@ -544,14 +554,14 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                                     uploaded=agent_artwork.promote_crop(root,pid)
                                 else:
                                     if not get('image_data'):raise ValueError('Select a source image and adjust the crop first')
-                                    uploaded=media_assets.store_cropped_jpeg(root,get('image_data'),'artist')
-                                media_assets.register_upload(db,uploaded)
+                                    uploaded=phase2h_assets.store_cropped_jpeg(root,get('image_data'),'artist')
+                                phase2h_assets.register_upload(db,uploaded)
                                 if original['type']=='artist_metadata':
                                     payload['fields']['image_filename']=uploaded['filename']
                                 else:
                                     payload['image_filename']=uploaded['filename']
                             agent_api.edit_proposal(db,pid,payload,summary,evidence)
-                            # A staged agent crop is the default for approval.
+                            # A staged Hermes crop is the default for approval.
                             # Record an explicit decision to leave artwork empty,
                             # even if no other proposal fields were changed.
                             if original['type'] in ('artist_create','artist_metadata'):
@@ -663,7 +673,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                     params=parse_qs(parsed.query,keep_blank_values=True)
                     try:
                         with storage.open_database(path) as db:
-                            discarded=legacy_lineup_retirement.discard(db,aid,int(values.get('suggestion',['0'])[0]))
+                            discarded=phase2i_legacy.discard(db,aid,int(values.get('suggestion',['0'])[0]))
                         notice='Discarded '+discarded['name']+'. Restore it from Retired / discarded legacy listings if needed.'
                     except ValueError as err:
                         notice='Not discarded: '+str(err)
@@ -672,8 +682,8 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                 elif endpoint in ('/identity/retire','/identity/restore'):
                     aid=values.get('artist',[''])[0]
                     with storage.open_database(path) as db:
-                        if endpoint=='/identity/retire': legacy_lineup_retirement.retire(db,aid)
-                        else: legacy_lineup_retirement.restore(db,aid)
+                        if endpoint=='/identity/retire': phase2i_legacy.retire(db,aid)
+                        else: phase2i_legacy.restore(db,aid)
                     ret=values.get('return',['/identity'])[0]
                     target=safe_local_return(ret) if endpoint=='/identity/retire' else '/identity/retired'
                 elif endpoint=='/plugins/run':
@@ -691,9 +701,9 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                         if get('image_data'):
                             if db.execute('PRAGMA user_version').fetchone()[0]<8:
                                 raise ValueError('Database setup required before uploading images')
-                            image_upload=media_assets.store_cropped_jpeg(
+                            image_upload=phase2h_assets.store_cropped_jpeg(
                                 root,get('image_data'), 'event' if endpoint=='/metadata/event' else get('entity_type') or ('venue' if endpoint=='/metadata/create-venue' else 'artist'))
-                            media_assets.register_upload(db,image_upload)
+                            phase2h_assets.register_upload(db,image_upload)
                             field='artwork_filename' if endpoint=='/metadata/event' else 'image_filename'
                             values[field]=[image_upload['filename']]
                         if endpoint in ('/metadata/classify-event','/metadata/restore-existing-artist',
@@ -708,65 +718,65 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                             else:
                                 existing_artist_triage.cancel_research(db,wid,aid)
                         elif endpoint=='/metadata/no-info':
-                            performer_triage.confirm_no_metadata(db,wid,get('name'))
+                            phase2l_triage.confirm_no_metadata(db,wid,get('name'))
                         elif endpoint=='/metadata/not-performer':
-                            performer_triage.classify_not_performer(db,wid,get('name'))
+                            phase2l_triage.classify_not_performer(db,wid,get('name'))
                         elif endpoint=='/metadata/undo-not-performer':
-                            performer_triage.undo_not_performer(db,int(get('action')))
+                            phase2l_triage.undo_not_performer(db,int(get('action')))
                         elif endpoint=='/metadata/defer-new':
-                            artist_review_workflow.defer_new_artist(db,wid,get('name'))
+                            phase2j_workflow.defer_new_artist(db,wid,get('name'))
                         elif endpoint=='/metadata/undo-defer':
-                            artist_review_workflow.undo_defer(db,int(get('action')))
+                            phase2j_workflow.undo_defer(db,int(get('action')))
                         elif endpoint=='/metadata/return-to-matching':
                             # Restore an unmatched event from final metadata to
                             # quick matching, without changing any artist links.
-                            matching_return=artist_review_workflow.return_to_matching(db,wid,get('name'))
+                            matching_return=phase2j_workflow.return_to_matching(db,wid,get('name'))
                         elif endpoint=='/metadata/split-act':
-                            artist_review_workflow.split_act(db,wid,get('act'),get('performers'),int(get('revision')))
+                            phase2j_workflow.split_act(db,wid,get('act'),get('performers'),int(get('revision')))
                         elif endpoint=='/metadata/undo-split':
-                            artist_review_workflow.undo_split(db,int(get('action')))
+                            phase2j_workflow.undo_split(db,int(get('action')))
                         elif endpoint=='/metadata/match-artist':
-                            artist_matching.match_workspace_name(db,wid,get('name'),get('artist'),remember_alias=get('remember_alias')!='0')
+                            phase2h_matching.match_workspace_name(db,wid,get('name'),get('artist'),remember_alias=get('remember_alias')!='0')
                         elif endpoint=='/metadata/reject-artist':
-                            artist_matching.reject_candidate(db,wid,get('name'),get('artist'))
+                            phase2h_matching.reject_candidate(db,wid,get('name'),get('artist'))
                         elif endpoint=='/metadata/restore-rejected':
-                            artist_matching.restore_rejected_candidate(db,wid,get('name'),get('artist'))
+                            phase2h_matching.restore_rejected_candidate(db,wid,get('name'),get('artist'))
                         elif endpoint=='/metadata/undo-match':
-                            artist_matching.undo_workspace_match(db,int(get('action')))
+                            phase2h_matching.undo_workspace_match(db,int(get('action')))
                         elif endpoint=='/metadata/catalog':
                             kind=get('entity_type')
-                            fields=catalog_metadata.ARTIST_FIELDS if kind=='artist' else catalog_metadata.VENUE_FIELDS if kind=='venue' else ()
+                            fields=phase2g_metadata.ARTIST_FIELDS if kind=='artist' else phase2g_metadata.VENUE_FIELDS if kind=='venue' else ()
                             if not fields:raise ValueError('Invalid metadata entity')
                             if db.execute('PRAGMA user_version').fetchone()[0]>=8:
-                                catalog_metadata.save_catalog_v8(db,kind,get('entity_id'),int(get('revision')),
+                                phase2g_metadata.save_catalog_v8(db,kind,get('entity_id'),int(get('revision')),
                                     {k:get(k) for k in (*fields,'image_filename') if k in values})
-                            else:catalog_metadata.save_catalog(db,kind,get('entity_id'),int(get('revision')),{k:get(k) for k in fields})
+                            else:phase2g_metadata.save_catalog(db,kind,get('entity_id'),int(get('revision')),{k:get(k) for k in fields})
                         elif endpoint=='/metadata/event':
                             if db.execute('PRAGMA user_version').fetchone()[0]>=8:
-                                catalog_metadata.save_event_extras_v8(db,wid,get('event'),int(get('revision')),
-                                  {k:get(k) for k in (*catalog_metadata.EVENT_FIELDS,'artwork_filename') if k in values})
-                            else:catalog_metadata.save_event_extras(db,wid,get('event'),int(get('revision')),
-                                  {k:get(k) for k in catalog_metadata.EVENT_FIELDS})
+                                phase2g_metadata.save_event_extras_v8(db,wid,get('event'),int(get('revision')),
+                                  {k:get(k) for k in (*phase2g_metadata.EVENT_FIELDS,'artwork_filename') if k in values})
+                            else:phase2g_metadata.save_event_extras(db,wid,get('event'),int(get('revision')),
+                                  {k:get(k) for k in phase2g_metadata.EVENT_FIELDS})
                         elif endpoint=='/metadata/create-artist':
                             if db.execute('PRAGMA user_version').fetchone()[0]>=8:
-                                catalog_metadata.create_workspace_artist_v8(db,wid,get('name'),get('display_name'),get('website'),get('genre'),get('image_filename'),verified_name_override=True)
-                            else:catalog_metadata.create_workspace_artist(db,wid,get('name'),get('display_name'),get('website'),get('genre'),get('image'),verified_name_override=True)
+                                phase2g_metadata.create_workspace_artist_v8(db,wid,get('name'),get('display_name'),get('website'),get('genre'),get('image_filename'),verified_name_override=True)
+                            else:phase2g_metadata.create_workspace_artist(db,wid,get('name'),get('display_name'),get('website'),get('genre'),get('image'),verified_name_override=True)
                         elif endpoint=='/metadata/create-venue':
                             if db.execute('PRAGMA user_version').fetchone()[0]>=8:
-                                catalog_metadata.create_workspace_venue_v8(db,wid,get('name'),get('display_name'),get('town'),get('website'),get('maps'),get('image_filename'))
-                            else:catalog_metadata.create_workspace_venue(db,wid,get('name'),get('display_name'),get('town'),get('website'),get('maps'),get('image'))
+                                phase2g_metadata.create_workspace_venue_v8(db,wid,get('name'),get('display_name'),get('town'),get('website'),get('maps'),get('image_filename'))
+                            else:phase2g_metadata.create_workspace_venue(db,wid,get('name'),get('display_name'),get('town'),get('website'),get('maps'),get('image'))
                         elif endpoint=='/metadata/skip':
-                            catalog_metadata.skip_item(db,wid,get('category'),get('item_key'),get('reason'))
+                            phase2g_metadata.skip_item(db,wid,get('category'),get('item_key'),get('reason'))
                         elif endpoint=='/metadata/unskip':
-                            catalog_metadata.unskip_item(db,wid,get('category'),get('item_key'))
+                            phase2g_metadata.unskip_item(db,wid,get('category'),get('item_key'))
                         elif endpoint=='/metadata/group-urls':
                             backupdir=root/'instance/backups';backupdir.mkdir(parents=True,exist_ok=True)
                             stamp=dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S_%fZ')
                             storage.backup_database(db,backupdir/f'hendomusic_before_url_group_{stamp}.sqlite3')
-                            catalog_metadata.apply_shared_url_groups(db,settings=configuration.load(root))
-                        elif endpoint=='/metadata/undo-edit':catalog_metadata.undo_metadata(db,int(get('action')))
-                        elif endpoint=='/metadata/undo-creation':catalog_metadata.undo_creation(db,int(get('action')))
-                        elif endpoint=='/metadata/undo-groups':catalog_metadata.undo_shared_url_batch(db,int(get('action')))
+                            phase2g_metadata.apply_shared_url_groups(db,settings=configuration.load(root))
+                        elif endpoint=='/metadata/undo-edit':phase2g_metadata.undo_metadata(db,int(get('action')))
+                        elif endpoint=='/metadata/undo-creation':phase2g_metadata.undo_creation(db,int(get('action')))
+                        elif endpoint=='/metadata/undo-groups':phase2g_metadata.undo_shared_url_batch(db,int(get('action')))
                     if endpoint=='/metadata/return-to-matching':
                         key=matching_return['name_key'].replace(' ','-')
                         target='/workflow/review?'+urlencode({'workspace':wid,'view':'matches'})+'#act-'+quote(key,safe='-')
@@ -785,7 +795,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                     aid=values.get('artist',[''])[0]
                     rev=int(values.get('revision',['-1'])[0])
                     with storage.open_database(path) as db:
-                        record_recovery.return_artist_to_research(db,wid,aid,rev)
+                        phase5m_recovery.return_artist_to_research(db,wid,aid,rev)
                     target='/workflow/review?'+urlencode({'workspace':wid,'view':'proposals'})
                 elif endpoint=='/review/return-event':
                     wid=int(values.get('workspace',['0'])[0])
@@ -798,7 +808,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                             backupdir=root/'instance/backups';backupdir.mkdir(parents=True,exist_ok=True)
                             stamp=dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S_%fZ')
                             storage.backup_database(db,backupdir/f'hendomusic_before_return_to_matching_{stamp}.sqlite3')
-                        result=record_recovery.return_event(db,wid,eid,rev,mode)
+                        result=phase5m_recovery.return_event(db,wid,eid,rev,mode)
                     if mode=='rematch':
                         target=('/events/edit?'+urlencode({'id':eid}) if not result.get('keys') else '/workflow/review?'+urlencode({'workspace':wid,'view':'matches'}))
                     else:
@@ -811,18 +821,18 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                         backupdir=root/'instance/backups';backupdir.mkdir(parents=True,exist_ok=True)
                         stamp=dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S_%fZ')
                         storage.backup_database(db,backupdir/f'hendomusic_before_undo_return_{stamp}.sqlite3')
-                        record_recovery.undo_return(db,wid,eid,history)
+                        phase5m_recovery.undo_return(db,wid,eid,history)
                     target='/events/edit?'+urlencode({'id':eid})
                 elif endpoint.startswith('/review/'):
                     if endpoint=='/review/bulk':
                         wid=int(values.get('workspace',['0'])[0]);decision=values.get('decision',[''])[0]
                         with storage.open_database(path) as db:
-                            event_reconciliation.review_events_bulk(db,wid,values.get('event',[]),decision)
+                            phase2e_reconcile.review_events_bulk(db,wid,values.get('event',[]),decision)
                         target='/review/queue?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/event':
                         wid=int(values.get('workspace',['0'])[0]);eid=values.get('event',[''])[0]
                         decision=values.get('decision',[''])[0]
-                        with storage.open_database(path) as db:event_reconciliation.review_event(db,wid,eid,decision)
+                        with storage.open_database(path) as db:phase2e_reconcile.review_event(db,wid,eid,decision)
                         target='/review/queue?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/merge':
                         wid=int(values.get('workspace',['0'])[0]);sid=int(values.get('suggestion',['0'])[0])
@@ -831,52 +841,52 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True) -> None:
                             backupdir=root/'instance/backups';backupdir.mkdir(parents=True,exist_ok=True)
                             stamp=dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S_%fZ')
                             storage.backup_database(db,backupdir/f'hendomusic_before_review_merge_{stamp}.sqlite3')
-                            event_reconciliation.reconcile(db,wid,sid,keeper)
+                            phase2e_reconcile.reconcile(db,wid,sid,keeper)
                         target='/review/duplicates?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/undo-merge':
                         wid=int(values.get('workspace',['0'])[0]);action=int(values.get('action_id',['0'])[0])
                         with storage.open_database(path) as db:
-                            event_reconciliation.undo_reconciliation(db,action)
+                            phase2e_reconcile.undo_reconciliation(db,action)
                         target='/review/history?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/undo-event':
                         wid=int(values.get('workspace',['0'])[0]);action=int(values.get('action_id',['0'])[0])
                         with storage.open_database(path) as db:
-                            event_reconciliation.undo_event_review(db,action)
+                            phase2e_reconcile.undo_event_review(db,action)
                         target='/review/history?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/undo-venue':
                         wid=int(values.get('workspace',['0'])[0]);action=int(values.get('action_id',['0'])[0])
                         with storage.open_database(path) as db:
-                            event_reconciliation.undo_venue(db,action)
+                            phase2e_reconcile.undo_venue(db,action)
                         target='/review/history?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/artist-confirm':
                         wid=int(values.get('workspace',['0'])[0]);eid=values.get('event',[''])[0]
                         with storage.open_database(path) as db:
-                            event_performer_workflow.link_artist(db,wid,eid,values.get('act',[''])[0],values.get('artist',[''])[0],remember_alias=values.get('remember_alias',['1'])[0]!='0')
+                            phase2f_workflow.link_artist(db,wid,eid,values.get('act',[''])[0],values.get('artist',[''])[0],remember_alias=values.get('remember_alias',['1'])[0]!='0')
                         target='/review/queue?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/venue-create':
                         wid=int(values.get('workspace',['0'])[0]);eid=values.get('event',[''])[0]
                         with storage.open_database(path) as db:
-                            event_performer_workflow.create_venue(db,wid,eid,values.get('display_name',[''])[0],
+                            phase2f_workflow.create_venue(db,wid,eid,values.get('display_name',[''])[0],
                                values.get('town',[''])[0],values.get('website',[''])[0],
                                values.get('maps',[''])[0],values.get('image',[''])[0])
                         target='/review/queue?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/time-fix':
                         wid=int(values.get('workspace',['0'])[0]);eid=values.get('event',[''])[0]
                         rev=int(values.get('revision',['-1'])[0])
-                        with storage.open_database(path) as db:event_performer_workflow.fix_daypart(db,wid,eid,rev)
+                        with storage.open_database(path) as db:phase2f_workflow.fix_daypart(db,wid,eid,rev)
                         target='/review/queue?'+urlencode({'workspace':wid})
                     elif endpoint in ('/review/undo-artist','/review/undo-time','/review/undo-venue-create'):
                         wid=int(values.get('workspace',['0'])[0]);aid=int(values.get('action_id',['0'])[0])
                         with storage.open_database(path) as db:
-                            if endpoint=='/review/undo-artist':event_performer_workflow.undo_artist(db,aid)
-                            elif endpoint=='/review/undo-time':event_performer_workflow.undo_time(db,aid)
-                            else:event_performer_workflow.undo_create_venue(db,aid)
+                            if endpoint=='/review/undo-artist':phase2f_workflow.undo_artist(db,aid)
+                            elif endpoint=='/review/undo-time':phase2f_workflow.undo_time(db,aid)
+                            else:phase2f_workflow.undo_create_venue(db,aid)
                         target='/review/history?'+urlencode({'workspace':wid})
                     elif endpoint=='/review/venue-confirm':
                         wid=int(values.get('workspace',['0'])[0]);canonical=values.get('canonical',[''])[0]
                         alias=values.get('alias',[''])[0];source=values.get('source',[''])[0]
                         with storage.open_database(path) as db:
-                            event_reconciliation.confirm_venue(db,canonical,alias,source,values.get('event',[''])[0])
+                            phase2e_reconcile.confirm_venue(db,canonical,alias,source,values.get('event',[''])[0])
                         target='/review/queue?'+urlencode({'workspace':wid})
                 elif endpoint=='/events/save':
                     event_id,revision,fields=event_pages.parse_form(values)
