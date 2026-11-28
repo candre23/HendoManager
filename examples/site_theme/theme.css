@@ -1,0 +1,9 @@
+/* Optional overrides. Start here or copy public_site/theme.css for every color. */
+:root {
+  --brand: #24364a;
+  --brand2: #172838;
+  --gold: #e6b85c;
+  --teal: #007967;
+  --canvas: var(--brand);
+  --lav: #f7f6f0;
+}
