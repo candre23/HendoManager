@@ -4,13 +4,9 @@
 
 HendoMusic Manager replaces the recurring work of copying venue calendars, comparing overlapping listings, matching performer names, finding artwork, and manually updating a live-events website. It runs locally on Windows or Linux, stores its catalog in SQLite, and builds a static website that can be uploaded using SFTP. No hosted database, paid SaaS account, or AI model is required.
 
-The software is named **HendoMusic Manager**, but the area covered, sources, website appearance, and publishing destination are configurable.
+The software is named **HendoMusic Manager** because it was developed to maintain [hendomusic.net](https://www.hendomusic.net).  But the area covered, sources, website appearance, and publishing destination are configurable and readily adaptable to your own needs.
 
-<!-- Screenshots: add your screenshots here once committed, e.g.
-![Collect and deduplicate](docs/screenshots/collect.png)
-![Match and approve](docs/screenshots/matching.png)
-![Complete and publish](docs/screenshots/publish.png)
--->
+
 
 ## Features
 
@@ -25,6 +21,20 @@ The software is named **HendoMusic Manager**, but the area covered, sources, web
 - **Backup and restore:** timestamped database/settings and image archives; optional SFTP backup storage and retention.
 - **Recovery and history:** revisit excluded, merged, deferred, or previously completed records instead of starting over.
 
+
+
+## Screenshots
+
+<img width="1257" height="1002" alt="hmm1" src="https://github.com/user-attachments/assets/59690f67-a2b1-4162-b592-8a1f8d014829" />
+
+<img width="1255" height="772" alt="hmm2" src="https://github.com/user-attachments/assets/d8e6caba-c1fd-4fff-8bc6-0811c138bb49" />
+
+<img width="1249" height="1194" alt="hmm3" src="https://github.com/user-attachments/assets/b6c90764-c525-44ae-ab1d-b7dc11eeec13" />
+
+<img width="876" height="1117" alt="hmm4" src="https://github.com/user-attachments/assets/7511cc99-cf34-4f97-ab73-3a119b5bdc5a" />
+
+
+
 ## Requirements
 
 - **Python 3.11 or later**, with the ability to create a virtual environment and install packages.
@@ -33,6 +43,8 @@ The software is named **HendoMusic Manager**, but the area covered, sources, web
 - A modern browser for the local WebUI.
 
 The Manager uses SQLite and the Python standard-library HTTP server. You do **not** need MySQL, PostgreSQL, Docker, or an AI backend.
+
+
 
 ## Install
 
@@ -64,6 +76,8 @@ bash install-linux.sh
 
 Open **http://127.0.0.1:8765**. The installer does not create a system service or open firewall ports. Stop the Manager with Ctrl+C.
 
+
+
 ### First-run setup
 
 1. Open **Settings & maintenance → Scraper plugins / setup**. Install the environment for each source you intend to run. The initial distribution includes the Facebook pasted-text parser; add venue scraper plugins for the venues you want to cover. See [plugins.md](plugins.md).
@@ -74,7 +88,9 @@ Open **http://127.0.0.1:8765**. The installer does not create a system service o
 
 The research-agent service is **optional** and is not started by the installer. See [`research_api.md`](research_api.md).
 
-## Moving to another computer
+
+
+## Migration
 
 The recommended method is **fresh installation plus backup restore**, rather than copying an installed Python virtual environment between machines.
 
@@ -89,14 +105,36 @@ The backup includes the SQLite database, mutable website/configuration files, an
 
 > **Security:** Cloud backup archives are not encrypted. Store them outside the public web document root with appropriate server permissions. A hard-to-guess folder name does not replace access control.
 
+
+
 ## Documentation
 
 - **[User manual](manual.md)**: full WebUI workflow, editing, publishing, backups, recovery, and configuration.
 - **[Plugin developer guide](plugins.md)**: plugin discovery, manifest fields, input/output protocol, examples, and a scraper-generation prompt.
 - **[Research agent API](research_api.md)**: authentication, HTTP routes, proposal formats, image uploads, and a ready-to-use research-agent prompt.
 
+
+
 ## Development and distribution
 
 Plugins use separate Python virtual environments, but these are **not security sandboxes**. Only install plugins you trust. Never commit `instance/`, `.venv/`, generated packages, credentials, or operational event data to a public repository. Runtime dependencies are listed in `requirements.txt`; custom plugin requirements belong in their own plugin directories.
 
-This project is released under **[The Unlicense](LICENSE)**. Use it, adapt it, and contribute improvements as you wish.
+
+
+## Project status
+
+Initial (and probably only) public release. This application was created for my own needs in maintaining hendomusic.net.  I have made some attempts to make it easily adaptable to any region, and the current featureset is functional.  Any future modifications or for my purposes will likely not be upstreamed.  I have no interest in maintaining or improving on this as a general-use application.  Clone this repo and run with it.  I offer you my support in spirit only.
+
+
+
+## AI \& Safety Disclaimer
+
+The code and documentation included in this project is primarily vibeslop. The human writing this sentence in particular can barely code and doesn't really understand how any of this works. It Works On My Machine and hasn't caused my genitals to explode, but your mileage may vary. I make absolutely no guarantee as to the safety or security of the contents of this project. Use at your own risk. Or don't.
+
+
+
+## License
+
+HendoMusic Manager is released into the public domain under the [Unlicense](https://github.com/candre23/GenBrowser/blob/main/LICENSE).   
+
+Copyleft 2026  ★  No Rights Reserved
