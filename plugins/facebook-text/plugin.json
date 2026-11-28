@@ -1,0 +1,15 @@
+{
+  "id": "facebook-text",
+  "name": "Facebook pasted text",
+  "version": "0.1.0",
+  "kind": "manual_text",
+  "entrypoint": "run.py",
+  "enabled": true,
+  "timeout_seconds": 60,
+  "description": "Reads incoming/facebook_raw.txt and normalizes it. No web requests.",
+  "config": {
+    "mode": "manual_text",
+    "filename": "facebook_raw.txt"
+  },
+  "input_hint": "Paste the original plaintext Facebook event list"
+}
