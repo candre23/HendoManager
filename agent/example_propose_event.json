@@ -1,0 +1,21 @@
+{
+  "type": "event_add",
+  "workspace_id": 2,
+  "summary": "New concert listed on the venue's official calendar",
+  "payload": {
+    "title": "Friday Evening Concert: Artist One with Artist Two",
+    "date": "2026-11-06",
+    "event_type": "multi_act",
+    "venue": "Example Venue",
+    "start_time": "19:00",
+    "end_time": "21:00",
+    "event_url": "https://example.org/venue/events",
+    "acts": [
+      {"name": "Artist One", "title_link": true},
+      {"name": "Artist Two", "title_link": true}
+    ]
+  },
+  "evidence": [
+    {"url": "https://example.org/venue/events", "note": "Official event page, date and start time confirmed"}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "type": "artist_metadata",
+  "summary": "Verified the performer's official page and updated link",
+  "payload": {
+    "id": "REPLACE_WITH_ARTIST_ID",
+    "expected_revision": 0,
+    "fields": {
+      "website_url": "https://example.org/artist"
+    }
+  },
+  "evidence": [
+    {"url": "https://example.org/artist", "note": "Official performer website, check name and local shows"}
+  ]
+}
