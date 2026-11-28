@@ -1,0 +1,9 @@
+{
+  "timezone": "UTC",
+  "week_start_weekday": 0,
+  "default_range_days": 7,
+  "venue_place_suffixes": [],
+  "legacy_image_hosts": [],
+  "legacy_image_path_prefixes": [],
+  "additional_generic_website_hosts": []
+}
