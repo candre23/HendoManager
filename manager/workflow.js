@@ -55,10 +55,20 @@
   }
   const status = document.getElementById('hm-batch-status');
   if (!status) return;
+  const pendingRun = new URL(window.location.href).searchParams.has('scrape_pending');
   let lastState = status.dataset.initial || 'idle';
+  let refreshed = false;
   const update = function (job) {
-    if (!job || !job.state) return;
+    if (!job || !job.state || refreshed) return;
+    const wasRunning = lastState === 'running';
     lastState = job.state;
+    if (job.state !== 'running' && (pendingRun || wasRunning)) {
+      refreshed = true;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('scrape_pending');
+      window.location.replace(url.pathname + url.search + url.hash);
+      return;
+    }
     if (job.state === 'idle') { status.textContent = 'Ready to run.'; return; }
     const complete = (job.completed || []).length;
     const failed = (job.errors || []).length;
@@ -69,11 +79,6 @@
         (job.quality ? ' ' + job.quality.possible_duplicate_pairs + ' possible duplicate pairs found.' : '');
     const failures = document.getElementById('hm-batch-errors');
     if (failures && failed) failures.textContent = job.errors.map(x => x.plugin + ': ' + x.error).join(' | ');
-    if (job.state !== 'running' && status.dataset.initial === 'running') {
-      status.dataset.initial = job.state;
-      const refresh = document.getElementById('hm-after-scrape');
-      if (refresh) refresh.hidden = false;
-    }
   };
   const poll = function () {
     fetch('/workflow/run-status', {cache: 'no-store'}).then(r => r.ok ? r.json() : null)
