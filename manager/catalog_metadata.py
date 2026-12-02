@@ -653,9 +653,93 @@ def save_event_extras_v8(db,wid,eid,revision,data,actor='local_user'):
     return {'changed':True,'action_id':action}
 
 
+def _existing_artist_for_approval(db, advertised, canonical='', display=''):
+    """Return the unique active catalog identity matching an approved name.
+
+    Exact catalog names and confirmed aliases take precedence over near-name
+    equivalence. Ambiguous identities must be selected in the catalog editor.
+    """
+    from .finalize_legacy import canonical_id
+    names=[x.strip() for x in (advertised,canonical,display) if isinstance(x,str) and x.strip()]
+    keys={normalize_name(x) for x in names}
+    if not keys:return None
+    rows=db.execute("SELECT id,original_name,display_name,kind_hint FROM artists WHERE catalog_status='active'").fetchall()
+    matches=set()
+    for artist_id,original,shown,kind in rows:
+        if normalize_name(original) in keys or normalize_name(shown) in keys:
+            matches.add(canonical_id(db,'artist',artist_id))
+    if keys:
+        q=','.join('?' for _ in keys)
+        for (artist_id,) in db.execute(f"SELECT artist_id FROM artist_aliases WHERE normalized_text IN ({q}) AND review_status='confirmed'",tuple(keys)):
+            target=canonical_id(db,'artist',artist_id)
+            if db.execute("SELECT 1 FROM artists WHERE id=? AND catalog_status='active'",(target,)).fetchone():
+                matches.add(target)
+    if not matches:
+        # Retain the existing duplicate detector's non-fuzzy equivalence rule.
+        signatures={name_for_matching(x) for x in names}
+        for artist_id,original,shown,kind in rows:
+            if kind=='likely_artist' and name_for_matching(original) in signatures:
+                matches.add(canonical_id(db,'artist',artist_id))
+    if len(matches)>1:
+        labels=[]
+        for aid in sorted(matches):
+            row=db.execute('SELECT original_name,display_name FROM artists WHERE id=?',(aid,)).fetchone()
+            labels.append((row[1] or row[0])+' ['+aid[:8]+']')
+        raise ValueError('More than one existing artist matches this name: '+', '.join(labels)+'. Open Find / revisit any event or artist to choose a record.')
+    return next(iter(matches)) if matches else None
+
+
+def _update_existing_workspace_artist(db,wid,artist_id,name,display_name,website,genre,image_filename,status):
+    """Apply a human-approved correction to the canonical catalog record."""
+    from .phase2h_matching import match_workspace_name
+    old=_catalog_row(db,'artist',artist_id)
+    filename=db.execute('SELECT image_filename FROM artists WHERE id=?',(artist_id,)).fetchone()[0] or ''
+    # Unspecified fields do not erase researched information. The catalog
+    # editor remains available for deliberately clearing individual fields.
+    fields={
+        'display_name':display_name or old['display_name'] or name,
+        'website_url':website or old['website_url'],
+        'style_text':genre or old['style_text'],
+        'image_filename':image_filename or filename,
+        'research_status':status,
+    }
+    edited=save_catalog_v8(db,'artist',artist_id,old['revision'],fields,actor='local_user:artist_approval_existing')
+    key=normalize_name(name)
+    linked=0
+    rows=db.execute("""SELECT a.advertised_name FROM event_acts a
+        JOIN workspace_events w ON w.event_id=a.event_id
+        WHERE w.workspace_id=? AND w.review_state!='excluded' AND a.artist_id IS NULL""",(wid,)).fetchall()
+    if any(normalize_name(r[0])==key for r in rows):
+        linked=match_workspace_name(db,wid,name,artist_id,remember_alias=False)['matched']
+    # Record the alias when doing so cannot contradict another confirmed ID.
+    from .finalize_legacy import canonical_id
+    existing=db.execute("SELECT artist_id FROM artist_aliases WHERE normalized_text=? AND review_status='confirmed'",(key,)).fetchall()
+    if key and not any(canonical_id(db,'artist',r[0])!=artist_id for r in existing):
+        with db:
+            db.execute("""INSERT OR IGNORE INTO artist_aliases
+                (artist_id,alias_text,normalized_text,review_status,origin)
+                VALUES(?,?,?,?,?)""",(artist_id,name,key,'confirmed','manual_existing_update'))
+    with db:
+        db.execute("DELETE FROM metadata_workspace_skips WHERE workspace_id=? AND category='artist' AND item_key=?",(wid,key))
+    return {'artist_id':artist_id,'linked_acts':linked,'updated_existing':True,
+            'changed':edited.get('changed',False),'action_id':edited.get('action_id')}
+
+
 def create_workspace_artist_v8(db,wid,name,display_name='',website='',genre='',image_filename='',status='confirmed',canonical_name='',verified_name_override=False):
     from .media_assets import valid_filename
     image_filename=valid_filename(image_filename)
+    if verified_name_override:
+        # A person has approved this catalog identity. Treat an exact existing
+        # record as an update, never a second artist or a blocking error.
+        existing=_existing_artist_for_approval(db,name,canonical_name,display_name)
+        if existing:
+            name=_text(name,'Advertised name',200,True)
+            display_name=_text(display_name,'Display name',200) or name
+            website=validated_url(website,'Artist website')
+            genre=_text(genre,'Genre',200)
+            status=_status(status)
+            return _update_existing_workspace_artist(db,wid,existing,name,display_name,
+                website,genre,image_filename,status)
     result=create_workspace_artist(db,wid,name,display_name,website,genre,'',status,canonical_name,verified_name_override)
     if image_filename:
         with db:db.execute('UPDATE artists SET image_filename=? WHERE id=?',(image_filename,result['artist_id']))

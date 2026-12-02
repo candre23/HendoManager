@@ -240,7 +240,8 @@ def _manual_artist(db,csrf,wid,key,items):
       '<form method="post" action="/metadata/create-artist">'+matching_pages.hidden(csrf,wid,{'name':name})+
       '<div class="prep-grid">'+matching_pages.inputfield('display_name',name,'Artist name',maxlength=200)+
       matching_pages.inputfield('website','','Website','url')+matching_pages.inputfield('genre','','Genre',maxlength=200)+
-      matching_pages.editor()+'</div><button type="submit">Create artist</button></form>'+
+      matching_pages.editor()+'</div><button type="submit">Create / update artist</button>'+
+      '<p class="muted">If this artist already exists, this updates its details and links unmatched appearances. <a href="/workflow/recovery?'+e(urlencode({'workspace':wid,'q':name}))+'">Find existing artist</a></p></form>'+
       '<form class="hm-inline" method="post" action="/metadata/no-info">'+matching_pages.hidden(csrf,wid,{'name':name,'return_to':'metadata'})+
       '<button class="secondary">Real artist, no info available</button></form>'+
       matching_pages.old.group_skip(csrf,wid,'artist',key)+'</details>')

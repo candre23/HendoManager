@@ -105,8 +105,9 @@ def page(db,csrf,params):
     out.append('<details class="prep-card"'+(' open' if q and not aid else '')+'><summary>Catalog artists (including completed, skipped and retired)</summary>')
     artists=db.execute('''SELECT DISTINCT a.id,a.original_name,a.display_name,a.research_status,a.catalog_status
         FROM artists a WHERE (?!='' AND (instr(lower(a.original_name),lower(?))>0 OR instr(lower(a.display_name),lower(?))>0))
+        OR (?!='' AND EXISTS(SELECT 1 FROM artist_aliases al WHERE al.artist_id=a.id AND instr(lower(al.alias_text),lower(?))>0))
         OR (?='' AND EXISTS(SELECT 1 FROM event_acts ea JOIN workspace_events w ON w.event_id=ea.event_id WHERE w.workspace_id=? AND ea.artist_id=a.id))
-        ORDER BY a.original_name COLLATE NOCASE''',(q,q,q,q,wid)).fetchall()
+        ORDER BY a.original_name COLLATE NOCASE''',(q,q,q,q,q,q,wid)).fetchall()
     for artist,name,display,status,catalog in artists:
         out.append('<div><a href="'+url('/workflow/recovery',workspace=wid,artist=artist)+'">'+h(display or name)+'</a> · '+h(status)+' · '+h(catalog)+'</div>')
     if not artists:out.append('<p>No matching catalog records.</p>')

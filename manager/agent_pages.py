@@ -364,6 +364,23 @@ def page(db,csrf,args):
         if full.get('result') and full['result'].get('resolution')=='not_performer':
             parts.append('<p class="agent-resolution">Resolved as <strong>not a performer</strong>. '
                          'No artist was created; original events were retained.</p>')
+        if p['type']=='artist_create' and p['status'] in ('pending','failed'):
+            from . import catalog_metadata as artist_meta
+            try:
+                existing=artist_meta._existing_artist_for_approval(
+                    db,payload.get('advertised_name',''),payload.get('canonical_name',''),
+                    payload.get('display_name',''))
+                if existing:
+                    row=db.execute('SELECT original_name,display_name FROM artists WHERE id=?',(existing,)).fetchone()
+                    params={'artist':existing}
+                    if p['workspace_id'] is not None:params['workspace']=p['workspace_id']
+                    parts.append('<p class="agent-recovery"><strong>Existing catalog artist: '+
+                        esc(row[1] or row[0])+'</strong> · <a href="/workflow/recovery?'+
+                        esc(urlencode(params))+'">View / edit existing artist</a>. '
+                        'Approval updates that record instead of creating a duplicate. '
+                        'Existing event names and links are retained.</p>')
+            except ValueError as err:
+                parts.append('<p class="agent-recovery" role="alert">'+esc(err)+'</p>')
         if p['status']=='failed':
             parts.append('<div class="toolbar" style="margin-top:12px">'
                          '<form action="/agent/proposals/decision" method="post" class="agent-recovery">'
