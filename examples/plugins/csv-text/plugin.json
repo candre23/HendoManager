@@ -4,12 +4,17 @@
   "version": "1.0.0",
   "kind": "manual_text",
   "entrypoint": "run.py",
-  "enabled": true,
   "timeout_seconds": 60,
   "input_hint": "Paste CSV with date, venue, artist, start and end columns (YYYY-MM-DD and HH:MM).",
   "config": {
     "filename": "csv_events.txt",
     "delimiter": ",",
-    "columns": {"date": "date", "venue": "venue", "title": "artist", "start": "start", "end": "end"}
+    "columns": {
+      "date": "date",
+      "venue": "venue",
+      "title": "artist",
+      "start": "start",
+      "end": "end"
+    }
   }
 }

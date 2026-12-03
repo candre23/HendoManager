@@ -22,6 +22,33 @@
     });
   }
 
+  const group=document.getElementById('hm-scraper-group');
+  if (group) {
+    const run=document.getElementById('hm-run-group');
+    const included=document.getElementById('hm-group-included');
+    const skipped=document.getElementById('hm-group-skipped');
+    const update=()=>{
+      const opt=group.selectedOptions[0];
+      if (!opt) return;
+      const pending=(opt.dataset.textIds||'').split(/\s+/).filter(Boolean);
+      const hasPasted=(id)=>{
+        const field=document.querySelector('textarea[name="text_'+id+'"]') ||
+                    (id==='facebook-text' ? document.querySelector('textarea[name="facebook_text"]') : null);
+        return Boolean(field && field.value.trim());
+      };
+      const count=Number(opt.dataset.ready||0)+pending.filter(hasPasted).length;
+      if (run) {
+        run.textContent='Run group ('+count+' ready)';
+        run.disabled=count===0 || document.getElementById('hm-batch-status')?.dataset.initial==='running';
+      }
+      if (included) included.textContent=opt.dataset.included||'None';
+      if (skipped) skipped.textContent=opt.dataset.skipped||'None';
+    };
+    group.addEventListener('change',update);
+    document.querySelectorAll('textarea[name^="text_"], textarea[name="facebook_text"]').forEach(field=>field.addEventListener('input',update));
+    update();
+  }
+
   const picker = document.getElementById('hm-workspace-pick');
   const dates = document.getElementById('hm-dates');
   if (picker && dates) {

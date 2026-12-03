@@ -42,7 +42,7 @@ HendoMusicManager/
   incoming/                   # saved text inputs for manual_text plugins
 ```
 
-To **add** a plugin, add a directory with its matching manifest and entrypoint, then open **Settings & maintenance → Scraper plugins / setup** and click **Set up** on that plugin. The page reports setup progress and errors, and enables **Run selected plugin** when setup is complete. To **disable** it, set `"enabled": false` in the manifest. To **remove** it, remove its plugin directory; previously imported events remain in the catalog. Plugin deletion does not automatically delete the separate environment under `instance/plugin_venvs/`.
+To **add** a plugin, add a directory with its matching manifest and entrypoint, then open **Settings & maintenance → Scraper plugins / setup** and click **Set up** on that plugin. The page reports setup progress and errors and enables **Run selected plugin** when setup is complete. Assign the scraper to **Weekly** or another named group using the group editor. To exclude it from the normal weekly batch, remove it from Weekly without removing it from other groups. To **remove** a plugin entirely, remove its directory; previously imported events remain in the catalog. Plugin deletion does not automatically delete the separate environment under `instance/plugin_venvs/`.
 
 The directory and manifest `id` must match. IDs must match:
 
@@ -51,6 +51,12 @@ The directory and manifest `id` must match. IDs must match:
 ```
 
 This means lowercase ASCII letters, digits, `_`, and `-`; the first character must be a lowercase letter. An entrypoint must be a regular `.py` filename such as `run.py`, without slashes or subdirectories.
+
+### Scraper groups and the legacy enabled field
+
+**Weekly** is the default group on Collect & deduplicate. Group definitions are kept in `instance/config/plugin_groups.json`, managed from the WebUI. Initially, Weekly contains scraper plugins whose manifests had `"enabled": true` (or omitted that property). A plugin with `"enabled": false` is initially excluded, but can be assigned to any group without editing its manifest. Once groups are saved, group membership takes precedence and the manifest `enabled` field has no effect on execution.
+
+Groups overlap: the same scraper can be in several groups, or none. New scrapers are assigned to groups from the Plugins page. Text-input parsers (`manual_text`) can also belong to groups, but only run when their text has been supplied or previously saved; they retain independent paste/import controls. Individual plugin runs and CLI `run-plugin` remain available regardless of membership.
 
 ## Manifest reference
 
@@ -63,7 +69,6 @@ Minimal **native scraper** manifest:
   "version": "1.0.0",
   "kind": "scraper",
   "entrypoint": "run.py",
-  "enabled": true,
   "timeout_seconds": 180,
   "description": "Imports public events from the venue calendar",
   "config": {
@@ -81,7 +86,7 @@ Minimal **native scraper** manifest:
 | `version` | Yes | Nonempty version string for identification |
 | `kind` | Yes | Nonempty type string; `manual_text` enables a saved-input-file workflow |
 | `entrypoint` | No | Defaults to `run.py`; must be a simple Python filename |
-| `enabled` | No | Defaults to `true`; only literal JSON `true` is considered enabled |
+| `enabled` | No | Legacy compatibility field; used only to seed initial Weekly membership, not to control runtime execution |
 | `timeout_seconds` | No | Process timeout, clamped by Manager to 10–900 seconds; normal default 180 |
 | `description` | No | Human-readable explanation |
 | `config` | No | Plugin-owned object passed in the request; avoid embedding secrets |
@@ -326,7 +331,6 @@ A pasted-text plugin appears on **Collect & deduplicate** with its own textarea 
   "version": "1.0.0",
   "kind": "manual_text",
   "entrypoint": "run.py",
-  "enabled": true,
   "timeout_seconds": 60,
   "input_hint": "Paste CSV with date, venue, artist, start and end columns.",
   "config": {
@@ -343,7 +347,7 @@ A pasted-text plugin appears on **Collect & deduplicate** with its own textarea 
 }
 ```
 
-The saved source file is `incoming/csv_events.txt`. The runtime request includes `input_file` for the parser to read. Filename must be a simple `.txt` basename with no directory traversal; each enabled `manual_text` plugin must use a **unique** filename.
+The saved source file is `incoming/csv_events.txt`. The runtime request includes `input_file` for the parser to read. Filename must be a simple `.txt` basename with no directory traversal; each installed `manual_text` plugin must use a **unique** filename.
 
 The repository includes a working CSV example at `examples/plugins/csv-text/` and a Facebook text plugin at `plugins/facebook-text/`. Copy the example into `plugins/csv-text/` and run setup if you want it active. Multiple text parsers can coexist, each with its own grammar and input area. The Manager does not try to interpret all possible source formats with one hardcoded Facebook parser.
 

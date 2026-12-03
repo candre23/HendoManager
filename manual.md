@@ -58,11 +58,19 @@ Open **1. Collect & deduplicate** (`/workflow/collect`).
 
 ### Select dates and import
 
-At the top, choose an existing **Workspace** or **New date range**. Enter **From** and **Through** dates. Both endpoints are included. **Run all ready scrapers** launches the enabled and configured source plugins for that range. You can expand **Scraper status** to see which sources are included and which are skipped. The status area reports batch progress; use **Refresh results** after the job finishes.
+At the top, choose an existing **Workspace** or **New date range**. Enter **From** and **Through** dates. Both endpoints are included. **Scraper group** defaults to **Weekly**. Choose a different group when needed, then click **Run group** to run its ready scrapers. Expand **Scraper status** to see which scrapers are included or need setup. The page automatically refreshes when a batch and its duplicate scan finish.
 
 For a pasted-text plugin, expand its section, paste the source text, and choose **Import [plugin name] only**. Different text plugins have separate input areas and saved input files. The included Facebook plugin is one example; see [plugins.md](plugins.md) for creating another parser.
 
 A plugin may legitimately return zero events, but the Manager reports that situation rather than silently assuming data was found. Importing the exact same plugin output again is recognized as an already-imported source run; correcting the source or rerunning an updated plugin may produce new observations.
+
+### Manage scraper groups
+
+Open **Settings & maintenance → Scraper plugins / setup**. Every installed scraper can be selected in one or more groups. Edit the **Weekly** group to set the standard weekly sources; use **Create scraper group** for optional or specialized batches. For example, place Oklawaha in an **Occasional** group without adding it to **Weekly**. You can edit or delete other groups at any time, but the Weekly group is always present and is the default selection on Collect & deduplicate.
+
+Group membership replaces plugin enabled/disabled status. The Manager initially populates Weekly from the existing manifest settings, preserving any previously disabled scraper as excluded from the weekly run. After a group configuration has been saved, membership is managed in the WebUI, not in `plugin.json`. New plugins can be assigned to groups from the same page. Plugins lacking a configured Python environment show **Needs setup** and are skipped by group runs until installed.
+
+Individual **Run selected plugin / Dry run** actions remain available. Pasted-text parsers can also belong to groups. A group run includes one when its input is saved or pasted; its dedicated Import button remains available.
 
 ### Review likely duplicates
 
@@ -225,7 +233,7 @@ The menu may omit migration-only pages after legacy consolidation. Normal mainte
 | Page | Use |
 |---|---|
 | **Backups & restore** | Local ZIP pairs; stage a restore; cloud SFTP backup/download/retention |
-| **Scraper plugins / setup** | Discover installed plugins, use **Set up** to install dependencies with progress feedback, run/test individual scrapers |
+| **Scraper plugins / setup** | Create and edit overlapping scraper groups; install plugin dependencies; dry-run or run individual plugins |
 | **Workspaces & source runs** | See source imports, date ranges, and run history |
 | **Metadata & event artwork** | Artist/venue metadata and event posters |
 | **Quick artist matches** | Detailed artist-match workspace tools |

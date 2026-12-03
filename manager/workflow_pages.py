@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlencode, quote
 from .canonical import normalize_name
-from . import configuration
+from . import configuration, plugin_groups
 from . import (import_inspection_pages, event_reconciliation_pages, matching_pages, catalog_metadata,
                artist_matching, artist_review_workflow, agent_pages, agent_api,
                static_publisher, site_settings, workflow_jobs, existing_artist_triage, sftp_pages)
@@ -83,7 +83,20 @@ def collect(db,root,csrf,params):
     end=ws[2] if ws else default_end
     if (params.get('new') or [''])[0]=='1':
         start=default_start;end=default_end
-    job=workflow_jobs.snapshot();ready,skipped=workflow_jobs.candidates(root)
+    job=workflow_jobs.snapshot()
+    groups=plugin_groups.load(root)['groups']
+    selected=(params.get('group') or ['weekly'])[0]
+    if selected not in {g['id'] for g in groups}:selected='weekly'
+    ready,skipped=workflow_jobs.candidates(root,selected)
+    options=[]
+    for group in groups:
+        gr,gs=workflow_jobs.candidates(root,group['id'])
+        awaiting=[p['id'] for p in workflow_jobs.text_plugins(root) if p['venv_ready'] and p['id'] in group['plugins'] and not workflow_jobs.has_input(root,p)]
+        options.append('<option value="'+e(group['id'])+'" data-ready="'+str(len(gr))+'"'
+                       ' data-text-ids="'+e(' '.join(awaiting))+'"'
+                       ' data-included="'+e(', '.join(p['name'] for p in gr) or 'None')+'"'
+                       ' data-skipped="'+e(', '.join(p['name']+' ('+p['reason']+')' for p in gs) or 'None')+'"'
+                       +(' selected' if group['id']==selected else '')+'>'+e(group['name'])+'</option>')
     manual_plugins=workflow_jobs.text_plugins(root)
     box=['<section class="hm-workbar" aria-label="Weekly workspace and scraper controls">',
          '<form class="hm-workbar-form" action="/workflow/run-all" method="post" id="hm-dates">',
@@ -92,16 +105,17 @@ def collect(db,root,csrf,params):
          '<option value="">New date range</option>',_ws_options(allws,wid),'</select></label>',
          '<label>From<input type="date" name="start" required value="'+e(start)+'"></label>',
          '<label>Through<input type="date" name="end" required value="'+e(end)+'"></label>',
-         '<button class="hm-primary" type="submit"'+(' disabled' if (not ready and not any(p['venv_ready'] for p in manual_plugins)) or job['state']=='running' else '')+
-         ' name="run_mode" value="all">Run all ready scrapers ('+str(len(ready))+')</button>',
+         '<label>Scraper group<select id="hm-scraper-group" name="group">'+''.join(options)+'</select></label>',
+         '<button class="hm-primary" id="hm-run-group" type="submit"'+(' disabled' if not ready or job['state']=='running' else '')+
+         ' name="run_mode" value="group">Run group ('+str(len(ready))+' ready)</button>',
          '<a class="hm-button hm-secondary" id="hm-open-workspace" href="/workflow/collect'+('?workspace='+str(wid) if wid else '')+'">Open</a>',
          '</form><div class="hm-runline"><span id="hm-batch-status" role="status" aria-live="polite" data-initial="'+e(job['state'])+'">',
          'Running scrapers' if job['state']=='running' else 'Ready' if job['state']=='idle' else 'Last batch: '+e(job['state']),
          '</span><span id="hm-batch-errors" class="hm-error"></span>',
          '<a id="hm-after-scrape" class="hm-button hm-secondary" href="/workflow/collect"'+(' hidden' if job['state']=='running' else '')+'>Refresh results</a>',
          '<details class="hm-inline-details"><summary>Scraper status</summary><div>',
-         '<strong>Included:</strong> '+e(', '.join(p['name'] for p in ready) or 'None'),
-         '<br><strong>Skipped:</strong> '+e(', '.join(p['name']+' ('+p['reason']+')' for p in skipped) or 'None'),
+         '<strong>Included:</strong> <span id="hm-group-included">'+e(', '.join(p['name'] for p in ready) or 'None')+'</span>',
+         '<br><strong>Skipped:</strong> <span id="hm-group-skipped">'+e(', '.join(p['name']+' ('+p['reason']+')' for p in skipped) or 'None')+'</span>',
          ' · <a href="/plugins">Configure plugins</a></div></details></div></section>']
     text_boxes=[]
     for p in manual_plugins:

@@ -6,7 +6,7 @@ import tempfile
 import threading
 from pathlib import Path
 from .plugin_runner import list_plugins, run_plugin
-from . import quality_audit, storage, configuration
+from . import quality_audit, storage, configuration, plugin_groups
 
 _LOCK = threading.RLock()
 _JOB = {'state': 'idle', 'completed': [], 'skipped': [], 'errors': [], 'total': 0}
@@ -27,14 +27,15 @@ def has_input(root,p):
     return path is None or (path.is_file() and path.stat().st_size>0)
 
 def text_plugins(root):
-    return [p for p in list_plugins(root) if p['enabled'] and p.get('kind')=='manual_text']
+    return [p for p in list_plugins(root) if p['kind']=='manual_text']
 
-def candidates(root):
-    rows=list_plugins(root)
-    enabled=[p for p in rows if p['enabled'] and p['venv_ready'] and has_input(root,p)]
-    skipped=[{'name':p['name'], 'reason':('Disabled' if not p['enabled'] else 'Needs setup' if not p['venv_ready'] else 'Pasted text missing')}
-             for p in rows if p not in enabled]
-    return enabled, skipped
+
+def candidates(root,group_id='weekly'):
+    members=set(plugin_groups.resolve(root,group_id)['plugins'])
+    selected=[p for p in list_plugins(root) if p['id'] in members]
+    ready=[p for p in selected if p['venv_ready'] and has_input(root,p)]
+    skipped=[{'name':p['name'],'reason':('Needs setup' if not p['venv_ready'] else 'Pasted text missing')} for p in selected if p not in ready]
+    return ready,skipped
 
 def _validate_text(text):
     if not isinstance(text,str) or not text.strip():raise ValueError('Paste nonempty event text first')
@@ -60,20 +61,20 @@ def save_facebook_text(root,text):
     # Compatibility for scripts written against the original helper.
     return save_text(root,{'input_filename':'facebook_raw.txt'},text)
 
-def start(root,start_date,end_date,facebook_text=None,only_facebook=False,*,text_inputs=None,only_plugin=None):
+def start(root,start_date,end_date,facebook_text=None,only_facebook=False,*,text_inputs=None,only_plugin=None,group_id='weekly'):
     a=dt.date.fromisoformat(start_date);b=dt.date.fromisoformat(end_date)
     if b<a or (b-a).days>35:raise ValueError('Date range must be between 1 and 36 days')
     with _LOCK:
         if _JOB['state']=='running':raise ValueError('A scraper batch is already running')
         rows=list_plugins(root)
-        manual={p['id']:p for p in rows if p['enabled'] and p.get('kind')=='manual_text'}
+        manual={p['id']:p for p in rows if p.get('kind')=='manual_text'}
         inputs=dict(text_inputs or {})
         if facebook_text is not None:inputs['facebook-text']=facebook_text
         if only_facebook:only_plugin='facebook-text'
-        if only_plugin is not None and only_plugin not in manual:raise ValueError('Unknown or disabled text plugin')
+        if only_plugin is not None and only_plugin not in manual:raise ValueError('Unknown text plugin')
         if only_plugin is not None:inputs={pid:text for pid,text in inputs.items() if pid==only_plugin}
         for pid,text in inputs.items():
-            if pid not in manual:raise ValueError('Unknown or disabled text plugin: '+pid)
+            if pid not in manual:raise ValueError('Unknown text plugin: '+pid)
             _validate_text(text);input_path(root,manual[pid])
         if only_plugin is not None:
             p=manual[only_plugin]
@@ -83,15 +84,16 @@ def start(root,start_date,end_date,facebook_text=None,only_facebook=False,*,text
         # are not accidentally imported when clicking a different parser's button.
         for pid,text in inputs.items():
             if only_plugin is None or pid==only_plugin:save_text(root,manual[pid],text)
-        enabled,skipped=candidates(root)
+        selected_group=plugin_groups.resolve(root,group_id)
+        enabled,skipped=candidates(root,group_id)
         if only_plugin is not None:
-            chosen=[p for p in enabled if p['id']==only_plugin]
-            if not chosen:raise ValueError('Text plugin is not ready')
-            skipped=skipped+[{'name':p['name'],'reason':'Single-plugin run'} for p in enabled if p not in chosen]
-            enabled=chosen
-        if not enabled:raise ValueError('No enabled, ready scrapers with available source input. Check Maintenance > Scraper plugins.')
+            p=manual[only_plugin]
+            enabled=[p]
+            skipped=[]
+            selected_group={'id':'manual','name':p['name']}
+        if not enabled:raise ValueError('No ready scrapers in this group. Check Scraper plugins / setup.')
         _JOB.clear()
-        _JOB.update(state='running', start=start_date, end=end_date, current='', completed=[], errors=[],
+        _JOB.update(state='running', start=start_date, end=end_date, group=selected_group['name'], group_id=selected_group['id'], current='', completed=[], errors=[],
                     skipped=skipped, quality=None, total=len(enabled), started_utc=dt.datetime.now(dt.timezone.utc).isoformat())
     worker=threading.Thread(target=_execute,args=(root,start_date,end_date,[p['id'] for p in enabled]),
                             name='hendomusic-scraper-batch',daemon=True)

@@ -37,8 +37,6 @@ def start(root, plugin_id):
     available = [p for p in discover_plugins(root) if p['id'] == plugin_id]
     if not available:
         raise ValueError('Plugin is not installed')
-    if not available[0]['enabled']:
-        raise ValueError('Enable the plugin before setting it up')
     key = _root_key(root)
     with _LOCK:
         previous = _JOBS.get(key)

@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from .import_inspection_pages import layout
 from .plugin_runner import list_plugins
+from . import plugin_groups
 from .import_diagnostics import diagnostic_report
 from .quality_audit import latest_quality_report
 
@@ -16,6 +17,8 @@ def e(s):return html.escape(str(s if s is not None else ''),quote=True)
 
 def plugins_page(root,csrf,params):
     plugins=list_plugins(root)
+    groups=plugin_groups.load(root)['groups']
+    scrapers=plugins
     notice=(params.get('result') or [''])[0][:180]
     start=(params.get('start') or [''])[0]
     end=(params.get('end') or [''])[0]
@@ -43,23 +46,53 @@ def plugins_page(root,csrf,params):
     out.append('<form id="plugin-run-form" method="post" action="/plugins/run"><input type="hidden" name="csrf" value="'+e(csrf)+'">')
     out.append('<label>Plugin <select name="plugin">')
     for p in plugins:
-        out.append('<option value="'+e(p['id'])+'"'+(' disabled' if not p['venv_ready'] or not p['enabled'] else '')+'>'+e(p['name'])+(' (needs setup)' if not p['venv_ready'] else '')+'</option>')
+        out.append('<option value="'+e(p['id'])+'"'+(' disabled' if not p['venv_ready'] else '')+'>'+e(p['name'])+(' (needs setup)' if not p['venv_ready'] else '')+'</option>')
     out.append('</select></label> <label>Start <input name="start" type="date" required value="'+e(start)+'"></label> '
                '<label>End <input name="end" type="date" required value="'+e(end)+'"></label> '
                '<label><input type="checkbox" name="dry_run" value="1"> Dry run (no database changes)</label> '
                '<button id="plugin-submit">Run selected plugin</button></form><p id="plugin-status" role="status" aria-live="polite"></p></div>')
+    out.append('<div class="box"><h2>Scraper groups</h2><p>Choose which scrapers run together. A plugin can belong to several groups.</p>')
+    for group in groups:
+        gid=e(group['id'])
+        out.append('<section class="box"><form method="post" action="/plugins/groups/save">'
+                   '<input type="hidden" name="csrf" value="'+e(csrf)+'">'
+                   '<input type="hidden" name="group" value="'+gid+'">')
+        if group['id']=='weekly':
+            out.append('<h3>Weekly (default)</h3><input type="hidden" name="name" value="Weekly">')
+        else:
+            out.append('<label>Group name <input name="name" required maxlength="80" value="'+e(group['name'])+'"></label>')
+        for p in scrapers:
+            out.append('<label style="display:inline-block;margin:6px 14px 6px 0">'
+                       '<input type="checkbox" name="plugins" value="'+e(p['id'])+'"'
+                       +(' checked' if p['id'] in group['plugins'] else '')+'>'+e(p['name'])+'</label>')
+        if not scrapers:out.append('<p>No plugins installed.</p>')
+        out.append('<p><button type="submit">Save group</button></p></form>')
+        if group['id']!='weekly':
+            out.append('<form method="post" action="/plugins/groups/delete">'
+                       '<input type="hidden" name="csrf" value="'+e(csrf)+'">'
+                       '<input type="hidden" name="group" value="'+gid+'">'
+                       '<button class="secondary" type="submit">Delete group</button></form>')
+        out.append('</section>')
+    out.append('<details><summary>Create scraper group</summary><form method="post" action="/plugins/groups/save">'
+               '<input type="hidden" name="csrf" value="'+e(csrf)+'">'
+               '<input type="hidden" name="group" value="new">'
+               '<label>Name <input name="name" maxlength="80" required></label><p>Include:</p>')
+    for p in scrapers:
+        out.append('<label style="display:inline-block;margin:6px 14px 6px 0">'
+                   '<input type="checkbox" name="plugins" value="'+e(p['id'])+'">'+e(p['name'])+'</label>')
+    out.append('<p><button type="submit">Create group</button></p></form></details></div>')
     out.append('<div class="box"><p id="plugin-setup-status" role="status" aria-live="polite"></p>')
     out.append('<p><small>Only set up plugins you trust. Setup installs dependencies from the plugin requirements.txt file.</small></p>')
-    out.append('<table><tr><th>Plugin</th><th>Type</th><th>Dependencies</th><th>Status</th><th>Action</th></tr>')
+    out.append('<table><tr><th>Plugin</th><th>Type</th><th>Groups</th><th>Dependencies</th><th>Status</th><th>Action</th></tr>')
     for p in plugins:
         pid=e(p['id'])
-        status=('Ready' if p['venv_ready'] else 'Needs setup')+(' (disabled)' if not p['enabled'] else '')
+        status=('Ready' if p['venv_ready'] else 'Needs setup')
         action=''
-        if p['enabled'] and not p['venv_ready']:
+        if not p['venv_ready']:
             action=('<form method="post" action="/plugins/setup"><input type="hidden" name="csrf" value="'+e(csrf)+'">'
                     '<input type="hidden" name="plugin" value="'+pid+'">'
                     '<button type="submit" data-plugin-setup="'+pid+'">Set up</button></form>')
-        out.append('<tr data-plugin-id="'+pid+'"><td>'+e(p['name'])+'<br><small>'+pid+'</small></td><td>'+e(p['kind'])+'</td><td>'+e(', '.join(p['requirements']) if p['requirements'] else 'stdlib only')+'</td><td data-plugin-state>'+e(status)+'</td><td>'+action+'</td></tr>')
+        out.append('<tr data-plugin-id="'+pid+'"><td>'+e(p['name'])+'<br><small>'+pid+'</small></td><td>'+e(p['kind'])+'</td><td>'+e(', '.join(g['name'] for g in groups if p['id'] in g['plugins']) or ('Manual import' if p['kind']=='manual_text' else 'Unassigned'))+'</td><td>'+e(', '.join(p['requirements']) if p['requirements'] else 'stdlib only')+'</td><td data-plugin-state>'+e(status)+'</td><td>'+action+'</td></tr>')
     out.append('</table></div>')
     report_dir=Path(root)/'instance'/'reports'
     history=[]

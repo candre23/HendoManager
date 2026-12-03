@@ -4,7 +4,6 @@
   "version": "0.1.0",
   "kind": "manual_text",
   "entrypoint": "run.py",
-  "enabled": true,
   "timeout_seconds": 60,
   "description": "Reads incoming/facebook_raw.txt and normalizes it. No web requests.",
   "config": {

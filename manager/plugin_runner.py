@@ -49,16 +49,17 @@ def discover_plugins(root):
         requirements_file=directory/'requirements.txt'
         config['requirements']=[line.strip() for line in requirements_file.read_text(encoding='utf8').splitlines() if line.strip() and not line.strip().startswith('#')] if requirements_file.is_file() else []
         config['entrypoint']=entry;config['directory']=directory
-        config['enabled']=config.get('enabled',True) is True
+        config['legacy_enabled']=config.get('enabled',True) is True
+        config['enabled']=True
         if config['kind']=='manual_text':
             options=config.get('config',{})
             if not isinstance(options,dict):raise ValueError(f'Invalid configuration for {pid}')
             filename=options.get('filename',pid+'.txt')
             if not isinstance(filename,str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_. -]{0,119}\.txt',filename,re.I) or '..' in filename:
                 raise ValueError(f'Invalid text input filename for {pid}')
-            if config['enabled'] and filename.casefold() in input_names:
+            if filename.casefold() in input_names:
                 raise ValueError(f'Multiple text plugins use {filename}; choose a distinct filename for each.')
-            if config['enabled']:input_names.add(filename.casefold())
+            input_names.add(filename.casefold())
             config['config']={**options,'filename':filename}
             config['input_filename']=filename
         results.append(config)
@@ -89,7 +90,7 @@ def list_plugins(root):
     for p in discover_plugins(root):
         executable=_venv_python(root,p['id'])
         rows.append({'id':p['id'],'name':p['name'],'version':p['version'],
-                     'enabled':p['enabled'],'kind':p['kind'],
+                     'enabled':True,'legacy_enabled':p['legacy_enabled'],'kind':p['kind'],
                      'venv_ready':venv_ready(executable,p.get('requirements',[])),
                      'requirements':p.get('requirements',[]),
                      'description':p.get('description',''),
@@ -290,7 +291,6 @@ def write_run_report(root, result):
 def run_plugin(root,plugin_id,start,end,dry_run=False):
     root=Path(root).resolve()
     p=_select(root,plugin_id)
-    if not p['enabled']:raise ValueError('Plugin disabled: '+plugin_id)
     a=dt.date.fromisoformat(start);b=dt.date.fromisoformat(end)
     if b<a or (b-a).days>35:raise ValueError('Date range must span 1–36 days')
     t0=time.monotonic()
