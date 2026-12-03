@@ -42,7 +42,7 @@ HendoMusicManager/
   incoming/                   # saved text inputs for manual_text plugins
 ```
 
-To **add** a plugin, add a directory with its matching manifest and entrypoint, then install its environment. To **disable** it, set `"enabled": false` in the manifest. To **remove** it, remove its plugin directory; previously imported events remain in the catalog. Plugin deletion does not automatically delete the separate environment under `instance/plugin_venvs/`.
+To **add** a plugin, add a directory with its matching manifest and entrypoint, then open **Settings & maintenance → Scraper plugins / setup** and click **Set up** on that plugin. The page reports setup progress and errors, and enables **Run selected plugin** when setup is complete. To **disable** it, set `"enabled": false` in the manifest. To **remove** it, remove its plugin directory; previously imported events remain in the catalog. Plugin deletion does not automatically delete the separate environment under `instance/plugin_venvs/`.
 
 The directory and manifest `id` must match. IDs must match:
 
@@ -364,7 +364,7 @@ python -m manager run-plugin --plugin my-venue \
 
 Windows PowerShell users should put each command on one line or use PowerShell's own continuation syntax instead of the Bash-style backslashes above.
 
-You may also use **Settings & maintenance → Scraper plugins / setup** to discover, prepare, and execute plugins in the WebUI.
+**WebUI setup:** Under **Settings & maintenance → Scraper plugins / setup**, click **Set up** next to a plugin marked **Needs setup**. The Manager creates a per-plugin virtual environment, installs `requirements.txt`, and displays progress or any installation error. Setup is initiated explicitly; dropping a plugin folder into place does not automatically install packages. Only install plugins you trust. The CLI command above remains available for scripts or troubleshooting.
 
 **Dry run** runs the plugin and validates its JSON but does not import database records. Successful imports create source-run records and JSON provenance archives under `instance/`, along with reports and pre/post-import database backups. Error details are shown in the interface and run reports. Fix the plugin and run again; do not hand-edit SQLite to compensate for a broken scraper.
 
@@ -437,4 +437,4 @@ The plugin must work independently with the Manager's per-plugin venv.
 Do not claim it is tested against a live site unless you actually tested it.
 ```
 
-After receiving generated code, review it, verify any network selectors against the actual venue page, run `setup-plugin`, and perform a **dry run** before importing into a live workspace.
+After receiving generated code, review it, verify any network selectors against the actual venue page, click **Set up** in the plugin settings page (or run `setup-plugin`), and perform a **dry run** before importing into a live workspace.
