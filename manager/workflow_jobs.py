@@ -124,6 +124,9 @@ def _execute(root,start_date,end_date,plugin_ids):
             with _LOCK:_JOB['quality']={'workspace_id':row[0],
                  'suggestions_recorded':report['suggestions_recorded'],
                  'possible_duplicate_pairs':len(report['possible_duplicate_pairs']),
+                 'pending_candidate_pairs':report['pending_candidate_pairs'],
+                 'pending_workspace_pairs':report['pending_workspace_pairs'],
+                 'candidate_review_status':report['candidate_review_status'],
                  'events_flagged':report['events_flagged']}
         else:
             with _LOCK:_JOB['errors'].append({'plugin':'duplicate scan',

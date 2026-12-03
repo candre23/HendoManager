@@ -78,7 +78,7 @@ Imported listings are compared using title, venue, date, and time information. C
 
 For each suggested pair, examine the original title, start/end time, location, and source evidence. Choose which event to **Keep / Merge**, or indicate **Not duplicate** when they are separate shows. The merge action applies directly; it does not require browser confirmation. A previously rejected duplicate suggestion is not automatically reintroduced just because the source is rescanned.
 
-Use **Recheck duplicates** to scan events already in the workspace without rerunning the scrapers. When time ranges are incomplete, a conflict suggestion is a request for manual review, not proof that the two listings must be merged.
+Use **Recheck duplicates** to scan events already in the workspace without rerunning the scrapers. When time ranges are incomplete, a conflict suggestion is a request for manual review, not proof that the two listings must be merged. The scraper summary reports all candidate pairs examined, including previously reviewed decisions. The **duplicate pairs** counter counts only pending items. The latest scan summary explains resolved or deferred pairs, and **View all duplicate decisions** allows reopening a previous judgment.
 
 ### Review other flagged events
 

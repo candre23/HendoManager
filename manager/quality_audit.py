@@ -102,11 +102,32 @@ def quality_scan(root,workspace_id=None,record_suggestions=False):
             storage.backup_database(db,before)
             now=storage.utc_now()
             with db:
+                prior_status=Counter()
                 for pair in pairs:
                     row=db.execute('''INSERT OR IGNORE INTO event_match_suggestions
                          (left_event_id,right_event_id,reason,score,created_at_utc)
                          VALUES(?,?,?,?,?)''',(pair['left_event_id'],pair['right_event_id'],pair['reason'],pair['score'],now))
-                    report['suggestions_recorded']+=int(row.rowcount>0)
+                    if row.rowcount>0:
+                        report['suggestions_recorded']+=1
+                    else:
+                        existing=db.execute('''SELECT status FROM event_match_suggestions
+                            WHERE left_event_id=? AND right_event_id=?''',
+                            (pair['left_event_id'],pair['right_event_id'])).fetchone()
+                        if existing:prior_status[existing[0]]+=1
+                report['candidate_review_status']={
+                    'new_pending':report['suggestions_recorded'],
+                    'existing_pending':prior_status['pending'],
+                    'previously_merged':prior_status['same'],
+                    'previously_rejected':prior_status['different'],
+                    'deferred':prior_status['deferred'],
+                }
+                report['pending_candidate_pairs']=report['suggestions_recorded']+prior_status['pending']
+                report['pending_workspace_pairs']=db.execute('''SELECT COUNT(*)
+                    FROM event_match_suggestions m
+                    JOIN workspace_events a ON a.event_id=m.left_event_id AND a.workspace_id=?
+                    JOIN workspace_events b ON b.event_id=m.right_event_id AND b.workspace_id=?
+                    WHERE m.status='pending' AND a.review_state!='excluded' AND b.review_state!='excluded' ''',
+                    (workspace['id'],workspace['id'])).fetchone()[0]
                 for item in findings:
                     row=db.execute('''UPDATE workspace_events SET review_state='needs_review'
                        WHERE workspace_id=? AND event_id=? AND review_state='imported' ''',

@@ -100,10 +100,23 @@
     const complete = (job.completed || []).length;
     const failed = (job.errors || []).length;
     const current = job.current ? ' · Running ' + job.current : '';
+    const qualityMessage = function (quality) {
+      if (!quality) return '';
+      const found = Number(quality.possible_duplicate_pairs || 0);
+      const review = quality.candidate_review_status;
+      if (!review) return ' ' + found + ' potential duplicate pairs checked.';
+      const pending = Number(quality.pending_workspace_pairs ?? quality.pending_candidate_pairs ?? 0);
+      const decided = Number(review.previously_merged || 0) + Number(review.previously_rejected || 0);
+      const deferred = Number(review.deferred || 0);
+      let msg = ' ' + found + ' potential duplicate pairs checked; ' + pending + ' awaiting review';
+      if (decided || deferred) msg += ' (' + decided + ' previously decided' +
+        (deferred ? ', ' + deferred + ' deferred' : '') + ')';
+      return msg + '.';
+    };
     status.textContent = job.state === 'running'
       ? 'Running scrapers: ' + (complete + failed) + ' / ' + job.total + current
       : 'Scraper run finished: ' + complete + ' succeeded, ' + failed + ' failed.' +
-        (job.quality ? ' ' + job.quality.possible_duplicate_pairs + ' possible duplicate pairs found.' : '');
+        qualityMessage(job.quality);
     const failures = document.getElementById('hm-batch-errors');
     if (failures && failed) failures.textContent = job.errors.map(x => x.plugin + ': ' + x.error).join(' | ');
   };

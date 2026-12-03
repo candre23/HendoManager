@@ -141,6 +141,20 @@ def collect(db,root,csrf,params):
     states=dict(db.execute('SELECT review_state,COUNT(*) FROM workspace_events WHERE workspace_id=? GROUP BY review_state',(wid,)))
     body.append('<div class="hm-kpis">'+_badge(pairs,'duplicate pairs')+_badge(states.get('needs_review',0),'flagged events')+
                 _badge(sum(states.values()),'events imported')+'</div>')
+    from .quality_audit import latest_quality_report
+    scan=latest_quality_report(root,wid)
+    if scan and 'candidate_review_status' in scan:
+        counts=scan['candidate_review_status']
+        found=len(scan.get('possible_duplicate_pairs',[]))
+        decided=int(counts.get('previously_merged',0))+int(counts.get('previously_rejected',0))
+        deferred=int(counts.get('deferred',0))
+        if found:
+            message=f'Latest duplicate scan: {found} candidate pairs checked; {pairs} awaiting review'
+            if decided or deferred:
+                message+=f' ({decided} previously decided'+(f', {deferred} deferred' if deferred else '')+')'
+            body.append('<p class="hm-compact-help">'+e(message)+'. '
+                '<a href="/review/duplicates?'+e(urlencode({'workspace':wid,'status':'all'}))+
+                '">View all duplicate decisions</a></p>')
     body.append('<form method="post" action="/workflow/rescan-duplicates" class="hm-review-actions">'
                 '<input type="hidden" name="csrf" value="'+e(csrf)+'">'
                 '<input type="hidden" name="workspace" value="'+str(wid)+'">'
