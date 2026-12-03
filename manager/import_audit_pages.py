@@ -20,7 +20,7 @@ def plugins_page(root,csrf,params):
     start=(params.get('start') or [''])[0]
     end=(params.get('end') or [''])[0]
     out=['<div class="box"><b>Run a scraper</b><p>Choose a scraper and date range.</p>',
-         '<p><b>Setup:</b> Set up a plugin with <code>python -m manager setup-plugin --plugin ID</code> before its first run.</p>']
+         '<p>New plugins can be set up here. Dependency installation can take a few minutes.</p>']
     report_name=(params.get('report') or [''])[0]
     report=None
     if report_name and re.fullmatch(r'phase2d_plugin_run_[a-z0-9_-]+_\d{8}T\d{6}_\d+Z\.json',report_name):
@@ -48,9 +48,18 @@ def plugins_page(root,csrf,params):
                '<label>End <input name="end" type="date" required value="'+e(end)+'"></label> '
                '<label><input type="checkbox" name="dry_run" value="1"> Dry run (no database changes)</label> '
                '<button id="plugin-submit">Run selected plugin</button></form><p id="plugin-status" role="status" aria-live="polite"></p></div>')
-    out.append('<div class="box"><table><tr><th>Plugin</th><th>Type</th><th>Dependencies</th><th>Status</th></tr>')
+    out.append('<div class="box"><p id="plugin-setup-status" role="status" aria-live="polite"></p>')
+    out.append('<p><small>Only set up plugins you trust. Setup installs dependencies from the plugin requirements.txt file.</small></p>')
+    out.append('<table><tr><th>Plugin</th><th>Type</th><th>Dependencies</th><th>Status</th><th>Action</th></tr>')
     for p in plugins:
-        out.append('<tr><td>'+e(p['name'])+'<br><small>'+e(p['id'])+'</small></td><td>'+e(p['kind'])+'</td><td>'+e(', '.join(p['requirements']) if p['requirements'] else 'stdlib only')+'</td><td>'+('Ready' if p['venv_ready'] else 'Needs setup')+(' (disabled)' if not p['enabled'] else '')+'</td></tr>')
+        pid=e(p['id'])
+        status=('Ready' if p['venv_ready'] else 'Needs setup')+(' (disabled)' if not p['enabled'] else '')
+        action=''
+        if p['enabled'] and not p['venv_ready']:
+            action=('<form method="post" action="/plugins/setup"><input type="hidden" name="csrf" value="'+e(csrf)+'">'
+                    '<input type="hidden" name="plugin" value="'+pid+'">'
+                    '<button type="submit" data-plugin-setup="'+pid+'">Set up</button></form>')
+        out.append('<tr data-plugin-id="'+pid+'"><td>'+e(p['name'])+'<br><small>'+pid+'</small></td><td>'+e(p['kind'])+'</td><td>'+e(', '.join(p['requirements']) if p['requirements'] else 'stdlib only')+'</td><td data-plugin-state>'+e(status)+'</td><td>'+action+'</td></tr>')
     out.append('</table></div>')
     report_dir=Path(root)/'instance'/'reports'
     history=[]
@@ -65,7 +74,7 @@ def plugins_page(root,csrf,params):
     for filename,row in history:
         out.append('<tr><td>'+e(row.get('plugin','unknown'))+'</td><td><a href="/plugins?report='+e(filename)+'">'+e(row.get('status','unknown'))+'</a></td><td>'+str(row.get('observations',0))+' observations · '+e(str(row.get('duration_seconds','?')))+' seconds</td></tr>')
     if not history:out.append('<tr><td colspan="3">No run history yet.</td></tr>')
-    out.append('</table></div><script src="/assets/plugin_run.js" defer></script><p>Paste event lists for installed text parsers on <a href="/workflow/collect">Collect &amp; deduplicate</a>.</p>')
+    out.append('</table></div><script src="/assets/plugin_run.js" defer></script><script src="/assets/plugin_setup.js" defer></script><p>Paste event lists for installed text parsers on <a href="/workflow/collect">Collect &amp; deduplicate</a>.</p>')
     out.append('<p><a href="/imports">View workspaces</a> · <a href="/diagnostics">Review event diagnostics</a></p>')
     return layout(''.join(out),'Scraper plugins')
 

@@ -17,6 +17,7 @@ from . import storage, navigation, quality_audit, configuration
 from .canonical import mark_suggestion, phase2_status
 from . import event_pages, event_extension, import_inspection_pages, import_audit_pages, event_reconciliation_pages, event_reconciliation, performer_review_pages, event_performer_workflow, catalog_metadata_pages, catalog_metadata, matching_pages, media_assets, artist_matching, legacy_lineup_retirement, artist_review_workflow, performer_triage, publish_pages, static_publisher, site_settings, agent_pages, agent_api, agent_artwork, workflow_pages, workflow_jobs, existing_artist_triage, record_recovery, sftp_publish, sftp_pages, sftp_jobs, backup_store, backup_cloud, backup_pages, backup_jobs, backup_retention
 from .plugin_runner import run_plugin, write_run_report
+from . import plugin_setup_jobs
 import datetime as dt
 from pathlib import Path
 from .event_import import review_event_match
@@ -293,7 +294,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True, host: str=
                     self._headers(303,'text/plain; charset=utf-8',redirect='/login')
                     return
             try:
-                if p.path in ('/assets/event_review.js','/assets/plugin_run.js','/assets/phase2e_review.js','/assets/metadata_image.js','/assets/publish_announcement.js','/assets/workflow.js','/assets/sftp_progress.js','/assets/backup_progress.js'):
+                if p.path in ('/assets/event_review.js','/assets/plugin_run.js','/assets/phase2e_review.js','/assets/metadata_image.js','/assets/publish_announcement.js','/assets/workflow.js','/assets/sftp_progress.js','/assets/backup_progress.js','/assets/plugin_setup.js'):
                     payload=Path(__file__).with_name(p.path.rsplit('/',1)[-1]).read_bytes()
                     self._headers(200,'text/javascript; charset=utf-8',len(payload))
                     self.wfile.write(payload);return
@@ -322,6 +323,10 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True, host: str=
                 if p.path=='/publish/sftp/status':
                     wid=int(parse_qs(p.query).get('workspace',['0'])[0])
                     payload=json.dumps(sftp_jobs.snapshot(root,wid),ensure_ascii=False).encode('utf-8')
+                    self._headers(200,'application/json; charset=utf-8',len(payload))
+                    self.wfile.write(payload);return
+                if p.path=='/plugins/setup-status':
+                    payload=json.dumps(plugin_setup_jobs.snapshot(root),ensure_ascii=False).encode('utf-8')
                     self._headers(200,'application/json; charset=utf-8',len(payload))
                     self.wfile.write(payload);return
                 if p.path=='/workflow/run-status':
@@ -484,7 +489,7 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True, host: str=
                     return self._perform_login()
                 if not self._is_authenticated():
                     return self.send_error(401,'Sign in required')
-            if endpoint not in ('/workflow/rescan-duplicates','/workflow/run-all','/publish/build','/publish/settings','/publish/sftp/settings','/publish/sftp/fingerprint','/publish/sftp/test','/publish/sftp/upload','/publish/sftp/start','/backups/create','/backups/retention','/backups/cleanup','/backups/stage','/backups/cancel','/backups/settings','/backups/cloud-upload','/backups/cloud-list','/backups/cloud-download','/identity/retire','/identity/restore','/identity/discard','/decision','/events/save','/event-match/decision','/plugins/run','/review/event','/review/merge','/review/undo-merge','/review/undo-event','/review/venue-confirm','/review/undo-venue','/review/bulk','/review/artist-confirm','/review/venue-create','/review/time-fix','/review/undo-artist','/review/undo-time','/review/undo-venue-create','/metadata/catalog','/metadata/event','/metadata/create-artist','/metadata/create-venue','/metadata/skip','/metadata/unskip','/metadata/group-urls','/metadata/undo-edit','/metadata/undo-creation','/metadata/undo-groups','/metadata/match-artist','/metadata/reject-artist','/metadata/restore-rejected','/metadata/undo-match','/metadata/defer-new','/metadata/undo-defer','/metadata/return-to-matching','/metadata/split-act','/metadata/undo-split','/metadata/no-info','/metadata/not-performer','/metadata/undo-not-performer','/metadata/classify-event','/metadata/restore-existing-artist','/metadata/queue-existing-artist','/metadata/cancel-existing-artist-research','/agent/proposals/decision','/agent/proposals/edit','/review/return-event','/review/undo-return','/review/return-artist'):return self.send_error(404)
+            if endpoint not in ('/workflow/rescan-duplicates','/workflow/run-all','/publish/build','/publish/settings','/publish/sftp/settings','/publish/sftp/fingerprint','/publish/sftp/test','/publish/sftp/upload','/publish/sftp/start','/backups/create','/backups/retention','/backups/cleanup','/backups/stage','/backups/cancel','/backups/settings','/backups/cloud-upload','/backups/cloud-list','/backups/cloud-download','/identity/retire','/identity/restore','/identity/discard','/decision','/events/save','/event-match/decision','/plugins/run','/plugins/setup','/review/event','/review/merge','/review/undo-merge','/review/undo-event','/review/venue-confirm','/review/undo-venue','/review/bulk','/review/artist-confirm','/review/venue-create','/review/time-fix','/review/undo-artist','/review/undo-time','/review/undo-venue-create','/metadata/catalog','/metadata/event','/metadata/create-artist','/metadata/create-venue','/metadata/skip','/metadata/unskip','/metadata/group-urls','/metadata/undo-edit','/metadata/undo-creation','/metadata/undo-groups','/metadata/match-artist','/metadata/reject-artist','/metadata/restore-rejected','/metadata/undo-match','/metadata/defer-new','/metadata/undo-defer','/metadata/return-to-matching','/metadata/split-act','/metadata/undo-split','/metadata/no-info','/metadata/not-performer','/metadata/undo-not-performer','/metadata/classify-event','/metadata/restore-existing-artist','/metadata/queue-existing-artist','/metadata/cancel-existing-artist-research','/agent/proposals/decision','/agent/proposals/edit','/review/return-event','/review/undo-return','/review/return-artist'):return self.send_error(404)
             # Browser Origin headers can be omitted or reported as 'null' by
             # privacy/security software, even for a valid localhost form.
             # Do not use an exact Origin-string comparison as an authorization
@@ -744,6 +749,9 @@ def serve_review(root: Path, port: int=8765, open_browser: bool=True, host: str=
                         else: legacy_lineup_retirement.restore(db,aid)
                     ret=values.get('return',['/identity'])[0]
                     target=safe_local_return(ret) if endpoint=='/identity/retire' else '/identity/retired'
+                elif endpoint=='/plugins/setup':
+                    plugin_setup_jobs.start(root,values.get('plugin',[''])[0])
+                    target='/plugins'
                 elif endpoint=='/plugins/run':
 
                     pid=values.get('plugin',[''])[0];start=values.get('start',[''])[0];end=values.get('end',[''])[0]

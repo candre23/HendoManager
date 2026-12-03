@@ -98,16 +98,32 @@ def list_plugins(root):
     return rows
 
 
-def setup_plugin(root,plugin_id):
+def setup_plugin(root,plugin_id,progress=None):
     root=Path(root).resolve();p=_select(root,plugin_id)
     interpreter=_venv_python(root,plugin_id);venv=interpreter.parent.parent
+    report=progress if progress is not None else (lambda message:None)
+    marker=venv/'.ready.json'
+    if marker.is_file():marker.unlink()
     if not interpreter.is_file():
+        report('Creating Python environment')
         subprocess.run([sys.executable,'-m','venv',str(venv)],check=True,timeout=120)
     requirements=p['directory']/'requirements.txt'
-    if requirements.is_file() and requirements.read_text(encoding='utf8').strip():
-        # Explicit opt-in only: package installation may reach PyPI.
-        subprocess.run([str(interpreter),'-m','pip','install','--disable-pip-version-check','-r',str(requirements)],check=True,timeout=300)
-    (venv/'.ready.json').write_text(json.dumps({'plugin_id':plugin_id,'requirements':p.get('requirements',[]), 'installed_at':storage.utc_now()}),encoding='utf8')
+    if requirements.is_file() and p.get('requirements'):
+        report('Installing plugin dependencies')
+        if progress is None:
+            subprocess.run([str(interpreter),'-m','pip','install','--disable-pip-version-check','-r',str(requirements)],check=True,timeout=600)
+        else:
+            try:
+                result=subprocess.run([str(interpreter),'-m','pip','install','--disable-pip-version-check','-r',str(requirements)],
+                                      capture_output=True,text=True,errors='replace',timeout=600)
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError('Dependency installation timed out') from exc
+            if result.returncode:
+                details=(result.stderr or result.stdout or 'No diagnostic output').strip()[-900:]
+                raise RuntimeError('Dependency installation failed: '+details)
+    report('Finalizing plugin setup')
+    marker.write_text(json.dumps({'plugin_id':plugin_id,'requirements':p.get('requirements',[]), 'installed_at':storage.utc_now()}),encoding='utf8')
+    report('Plugin ready')
     return {'plugin_id':plugin_id,'interpreter':str(interpreter),'ready':True}
 
 
